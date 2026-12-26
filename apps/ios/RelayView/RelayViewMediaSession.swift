@@ -14,6 +14,7 @@ final class RelayViewMediaSession: NSObject {
     private var cameraSource: RTCVideoSource?
     private var cameraTrack: RTCVideoTrack?
     private var fileChannel: RTCDataChannel?
+    private var pendingRemoteCandidates: [RTCIceCandidate] = []
 
     init(socketProvider: @escaping () -> URLSessionWebSocketTask?, onStatus: @escaping (String) -> Void) {
         self.socketProvider = socketProvider
@@ -59,7 +60,12 @@ final class RelayViewMediaSession: NSObject {
                   let sdp = candidate["candidate"] as? String else { return }
             let mid = candidate["sdpMid"] as? String
             let line = Int32((candidate["sdpMLineIndex"] as? NSNumber)?.intValue ?? 0)
-            peer?.add(RTCIceCandidate(sdp: sdp, sdpMLineIndex: line, sdpMid: mid))
+            let ice = RTCIceCandidate(sdp: sdp, sdpMLineIndex: line, sdpMid: mid)
+            if let peer, peer.remoteDescription != nil {
+                peer.add(ice)
+            } else {
+                pendingRemoteCandidates.append(ice)
+            }
         default:
             break
         }
@@ -96,6 +102,8 @@ final class RelayViewMediaSession: NSObject {
                 self.onStatus("Could not accept the laptop media offer: \(error.localizedDescription)")
                 return
             }
+            self.pendingRemoteCandidates.forEach { peer.add($0) }
+            self.pendingRemoteCandidates.removeAll()
             let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
             peer.answer(for: constraints) { answer, answerError in
                 guard let answer, answerError == nil else {
@@ -194,6 +202,7 @@ final class RelayViewMediaSession: NSObject {
         fileChannel = nil
         peer?.close()
         peer = nil
+        pendingRemoteCandidates.removeAll()
     }
 }
 

@@ -144,10 +144,8 @@ class WebRtcMediaSession(
 
     private fun handleOffer(offer: JSONObject?) {
         if (offer == null) return
-        if (videoTrack == null) {
-            onStatus("The laptop requested media, but this phone has not started screen or camera sharing. Start one on the phone first.")
-            return
-        }
+        // The dashboard can negotiate a data-channel-only session for file transfer.
+        // If a video source is active, ensurePeer also attaches its video track.
         val connection = ensurePeer()
         val remote = SessionDescription(SessionDescription.Type.OFFER, offer.optString("sdp"))
         connection.setRemoteDescription(object : SdpObserver {

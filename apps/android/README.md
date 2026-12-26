@@ -1,35 +1,41 @@
 # RelayView Android companion
 
-## Build locally
+## Build and install
 
-Requirements: Android Studio with Android SDK 35 and JDK 17.
+Requirements: Android Studio with Android SDK 35 and JDK 17. Open `apps/android`, allow Gradle sync, then run the `app` configuration on an Android device or emulator.
 
-1. Open the `apps/android` directory in Android Studio.
-2. Allow Gradle to sync.
-3. Select the `app` run configuration.
-4. Connect an Android device with USB debugging enabled, or use an emulator.
-5. Run the app.
-
-Build a debug APK from a terminal with Gradle 8.9:
+Build a debug APK with Gradle 8.9:
 
 ```bash
 gradle --no-daemon -p apps/android :app:assembleDebug
 ```
 
-The APK is written to `apps/android/app/build/outputs/apk/debug/app-debug.apk`.
+The APK is written to `apps/android/app/build/outputs/apk/debug/app-debug.apk`. CI publishes it as `relayview-android-debug-apk`. This is a sideloadable debug build, not a Play Store release.
 
-## Install
+## Pair and share
 
-For a locally built APK, copy it to the phone and open it. Android may ask you to permit installation from that file manager or browser. Only install APKs built from this repository or a trusted CI run.
+1. On the laptop dashboard, create a five-minute pairing session.
+2. Enter the code in RelayView on Android.
+3. Approve the phone on the dashboard and tap **Approve this phone** in the Android app.
+4. To share the display, tap **Start screen sharing** and accept Android's system MediaProjection prompt.
+5. To share the camera, tap **Start camera sharing** and accept the camera permission prompt.
+6. On the laptop, click **Request screen / camera**. The phone answers with its WebRTC video track.
+7. For file transfer, keep the media connection active, tap **Choose and send a file**, and select a file using Android's system picker.
 
-## Pair
+The phone uses `https://relayview-core-production.up.railway.app` by default.
 
-1. Open RelayView on the laptop and create a pairing session.
-2. Enter the five-minute pairing code in the Android app.
-3. Approve on the dashboard and tap **Approve this phone** on Android.
+## Implemented in this branch
 
-The phone companion connects to `https://relayview-core-production.up.railway.app` by default.
+- Screen frames captured using Android MediaProjection and published as a WebRTC video track.
+- Camera2 video capture published as a WebRTC video track after explicit runtime permission.
+- Phone-to-dashboard file transfer over a reliable ordered WebRTC data channel.
+- File size limit: 100 MB per file. The dashboard assembles received chunks in browser memory and exposes a download; the backend does not store the file.
+- Visible foreground notification during screen sharing and an in-app stop action.
 
-## Current capabilities and limits
+## Limits and verification
 
-Pairing, authenticated WebSocket signalling, two-sided approval and session revocation are implemented. Android MediaProjection permission can be requested after pairing. Actual screen-frame capture and WebRTC publishing are not implemented yet, so a successful pairing does not yet produce a live screen stream. Camera streaming and file transfer are also not implemented.
+- File transfer currently runs phone-to-dashboard, not dashboard-to-phone.
+- WebRTC uses STUN only in this build. Some carrier, office, school and symmetric-NAT networks need TURN; a stream is not guaranteed to connect on every network.
+- Keep RelayView open while sharing. Background camera streaming is not a supported promise.
+- The Android APK has compiled successfully in CI. Real-device camera, MediaProjection, network and long-file transfer QA still needs to be performed.
+- Backend pairing/session state is in memory. Restarting the backend ends active sessions.

@@ -86,10 +86,8 @@ final class RelayViewMediaSession: NSObject {
     }
 
     private func handleOffer(_ sdp: String) {
-        guard cameraTrack != nil else {
-            onStatus("Start camera sharing on this iPhone first, then request the stream from your laptop.")
-            return
-        }
+        // A data-channel-only offer is valid for file transfer when no camera
+        // source is running. makePeer attaches a video track only when present.
         if peer == nil { peer = makePeer() }
         guard let peer else {
             onStatus("Could not create a WebRTC connection.")

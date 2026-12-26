@@ -85,6 +85,9 @@ struct ContentView: View {
                         pairingStatus = "Device paired. Choose screen or camera sharing on this iPhone."
                     case "offer", "ice-candidate":
                         mediaSession?.handleSignal(payload)
+                    case "stop-media":
+                        mediaSession?.stop()
+                        pairingStatus = "The dashboard stopped camera sharing on this iPhone."
                     case "session-revoked", "session-expired", "session-ended":
                         phoneApproved = false
                         phoneApprovalSent = false

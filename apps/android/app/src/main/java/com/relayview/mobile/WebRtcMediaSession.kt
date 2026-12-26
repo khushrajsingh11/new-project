@@ -99,7 +99,18 @@ class WebRtcMediaSession(
         surfaceTextureHelper = textureHelper
         videoTrack = track
 
-        peer?.addTrack(track, listOf("relayview-stream"))
+        // A previously established data-only session cannot add a new video
+        // m-line without renegotiation. Close it so the dashboard can request
+        // a fresh video offer after the source is selected.
+        if (peer != null) {
+            fileChannel?.unregisterObserver()
+            fileChannel?.close()
+            fileChannel?.dispose()
+            fileChannel = null
+            peer?.close()
+            peer?.dispose()
+            peer = null
+        }
     }
 
     private fun stopVideoSource() {

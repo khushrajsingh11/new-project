@@ -6,15 +6,13 @@ import {
   Smartphone, Wifi, X, Zap
 } from 'lucide-react';
 
-const API = import.meta.env.VITE_SIGNAL_URL || 'ws://localhost:8787';
-
-function makeCode() {
-  return Math.random().toString(36).slice(2, 6).toUpperCase() + '-' +
-    Math.random().toString(36).slice(2, 6).toUpperCase();
-}
+const API = (import.meta.env.VITE_SIGNAL_URL || 'ws://localhost:8787').replace(/\/$/, '');
+const HTTP_API = API.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/ws$/, '');
 
 export default function App() {
-  const [code, setCode] = useState(makeCode());
+  const [code, setCode] = useState('--------');
+  const [pendingDevice, setPendingDevice] = useState(null);
+  const [sessionActive, setSessionActive] = useState(false);
   const [connected, setConnected] = useState(false);
   const [deviceName, setDeviceName] = useState('My device');
   const [platform, setPlatform] = useState('Android');
@@ -27,6 +25,7 @@ export default function App() {
   const ws = useRef(null);
   const videoRef = useRef(null);
   const pcRef = useRef(null);
+  const dashboardTokenRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -44,52 +43,81 @@ export default function App() {
     }
   };
 
-  const createPairing = () => {
-    setPairing(true);
-    setNotice('Pairing code created. Enter it in the RelayView companion on your phone.');
+  const connectToServer = (dashboardToken) => {
+    const socket = new WebSocket(API);
+    ws.current = socket;
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'authenticate', token: dashboardToken }));
+    socket.onmessage = async (event) => {
+      let msg; try { msg = JSON.parse(event.data); } catch { return; }
+      if (msg.type === 'authenticated') {
+        setConnected(true); setSessionActive(msg.status === 'active');
+        if (msg.device) setOnline([{ id: msg.device.id, name: msg.device.name, platform: msg.device.platform, status: msg.status }]);
+        setNotice('Dashboard authenticated. Waiting for your phone to request pairing.');
+      }
+      if (msg.type === 'pairing-request') {
+        setPendingDevice(msg.device);
+        setOnline([{ id: msg.device.id, name: msg.device.name, platform: msg.device.platform, status: 'Awaiting approval' }]);
+        setNotice('A device requested pairing. Review it before approving.');
+      }
+      if (msg.type === 'device-approved') {
+        setSessionActive(true); setPendingDevice(null);
+        setOnline([{ id: msg.device.id, name: msg.device.name, platform: msg.device.platform, status: 'Connected' }]);
+        setNotice('Both devices approved. Secure session is active.');
+      }
+      if (msg.type === 'offer' && pcRef.current) {
+        await pcRef.current.setRemoteDescription(msg.offer);
+        const answer = await pcRef.current.createAnswer(); await pcRef.current.setLocalDescription(answer);
+        socket.send(JSON.stringify({ type: 'answer', answer }));
+      }
+      if (msg.type === 'ice-candidate' && pcRef.current && msg.candidate) { try { await pcRef.current.addIceCandidate(msg.candidate); } catch {} }
+      if (['session-ended', 'session-expired', 'session-revoked'].includes(msg.type)) {
+        setOnline([]); setSessionActive(false); setPendingDevice(null); setShareState('idle');
+        if (videoRef.current) videoRef.current.srcObject = null; setNotice('The secure session has ended.');
+      }
+      if (msg.type === 'error') setNotice(msg.message || 'Connection error.');
+    };
+    socket.onclose = () => { setConnected(false); setSessionActive(false); };
+    socket.onerror = () => setNotice('Cannot reach the signalling server. Check VITE_SIGNAL_URL and backend availability.');
   };
 
-  const connectToServer = () => {
+  const createPairing = async () => {
+    setPairing(true); setPendingDevice(null); setSessionActive(false); setOnline([]);
+    setNotice('Creating a secure pairing session…');
     try {
-      const socket = new WebSocket(API);
-      ws.current = socket;
-      socket.onopen = () => {
-        socket.send(JSON.stringify({ type: 'register-dashboard', code }));
-        setConnected(true);
-        setNotice('Connected to signalling server. Waiting for your phone to approve pairing.');
-      };
-      socket.onmessage = async (event) => {
-        let msg;
-        try { msg = JSON.parse(event.data); } catch { return; }
-        if (msg.type === 'device-joined') {
-          setOnline([{ id: msg.deviceId || 'phone', name: msg.name || 'Phone', platform: msg.platform || 'Mobile', status: 'Connected' }]);
-          setNotice('A phone joined the session. Confirm the request on the phone itself.');
-        }
-        if (msg.type === 'offer' && pcRef.current) {
-          await pcRef.current.setRemoteDescription(msg.offer);
-          const answer = await pcRef.current.createAnswer();
-          await pcRef.current.setLocalDescription(answer);
-          socket.send(JSON.stringify({ type: 'answer', answer, code }));
-        }
-        if (msg.type === 'ice-candidate' && pcRef.current && msg.candidate) {
-          try { await pcRef.current.addIceCandidate(msg.candidate); } catch {}
-        }
-        if (msg.type === 'device-left') {
-          setOnline([]);
-          setNotice('The phone disconnected.');
-        }
-        if (msg.type === 'error') setNotice(msg.message || 'Connection error.');
-      };
-      socket.onclose = () => setConnected(false);
-      socket.onerror = () => setNotice('Cannot reach the signalling server. Start the server or configure VITE_SIGNAL_URL.');
-    } catch {
-      setNotice('WebSocket connection failed.');
-    }
+      const response = await fetch(HTTP_API + '/api/pairings', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not create pairing session.');
+      setCode(data.code); dashboardTokenRef.current = data.dashboardToken; ws.current?.close();
+      connectToServer(data.dashboardToken);
+      setNotice('Pairing code created. It expires in five minutes.');
+    } catch (error) { setPairing(false); setNotice(error.message || 'Could not reach the pairing API.'); }
   };
 
+  const approveDevice = async () => {
+    if (!pendingDevice || !dashboardTokenRef.current) return;
+    try {
+      const response = await fetch(HTTP_API + '/api/pairings/approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + dashboardTokenRef.current },
+        body: JSON.stringify({ deviceId: pendingDevice.id }),
+      });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Approval failed.');
+      setNotice(data.status === 'active' ? 'Device approved. Secure session active.' : 'Dashboard approved. Waiting for phone confirmation.');
+    } catch (error) { setNotice(error.message || 'Could not approve this device.'); }
+  };
+
+  const revokeSession = async () => {
+    if (!dashboardTokenRef.current) return;
+    try {
+      const response = await fetch(HTTP_API + '/api/pairings/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dashboardTokenRef.current } });
+      const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not revoke session.');
+      ws.current?.close(); pcRef.current?.close(); pcRef.current = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
+      setConnected(false); setSessionActive(false); setPendingDevice(null); setOnline([]); setShareState('idle');
+      setPairing(false); setCode('--------'); dashboardTokenRef.current = null; setNotice('Session revoked.');
+    } catch (error) { setNotice(error.message || 'Could not revoke session.'); }
+  };
   const startViewer = async () => {
-    if (!ws.current || ws.current.readyState !== WebSocket.OPEN) {
-      setNotice('Connect to the signalling server first.');
+    if (!ws.current || ws.current.readyState !== WebSocket.OPEN || !sessionActive) {
+      setNotice('Pair and approve a device before requesting its screen.');
       return;
     }
     const pc = new RTCPeerConnection({
@@ -101,11 +129,11 @@ export default function App() {
       setShareState('viewing');
     };
     pc.onicecandidate = (event) => {
-      if (event.candidate) ws.current.send(JSON.stringify({ type: 'ice-candidate', candidate: event.candidate, code }));
+      if (event.candidate) ws.current.send(JSON.stringify({ type: 'ice-candidate', candidate: event.candidate }));
     };
     const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: true });
     await pc.setLocalDescription(offer);
-    ws.current.send(JSON.stringify({ type: 'offer', offer, code }));
+    ws.current.send(JSON.stringify({ type: 'offer', offer }));
     setShareState('connecting');
     setNotice('Viewer request sent. Accept screen sharing on your phone.');
   };
@@ -164,7 +192,7 @@ export default function App() {
         <div className="content">
           <div className="welcome-row">
             <div><div className="eyebrow">PERSONAL DEVICE HUB</div><h1>Your devices, <span>together.</span></h1><p>Connect your phone to your laptop. Share only what you choose.</p></div>
-            <button className="button secondary" onClick={() => { setCode(makeCode()); setPairing(false); setNotice('New pairing code generated.'); }}><RefreshCw size={15}/> Refresh code</button>
+            <button className="button secondary" onClick={() => { createPairing(); }}><RefreshCw size={15}/> Refresh code</button>
           </div>
 
           {selected === 'overview' && <>
@@ -177,8 +205,8 @@ export default function App() {
                   <div className="card-top"><div className="device-icon"><Smartphone size={21}/></div><span className="live-tag"><i/> READY TO PAIR</span></div>
                   <h3>Connect a device</h3><p className="card-description">Open RelayView on your phone and enter this one-time code.</p>
                   <div className="code-box"><div><small>YOUR PAIRING CODE</small><strong>{code}</strong></div><button onClick={copyCode} title="Copy code"><Copy size={17}/></button></div>
-                  <div className="pair-actions"><button className="button primary" onClick={createPairing}><Plus size={16}/> Create pairing session</button><button className="button secondary" onClick={connectToServer}><Wifi size={16}/> {connected ? 'Reconnect server' : 'Connect server'}</button></div>
-                  <div className="hint"><LockKeyhole size={13}/> Code is for pairing only. Never share it publicly.</div>
+                  <div className="pair-actions"><button className="button primary" onClick={createPairing}><Plus size={16}/> Create pairing session</button>{connected && <button className="button secondary" onClick={revokeSession}><X size={15}/> Revoke session</button>}</div>
+                  <div className="hint"><LockKeyhole size={13}/> Code is single-use and expires after five minutes. Never share it publicly.</div>{pendingDevice && <div className="pending-device"><b>Pairing request</b><p>{pendingDevice.name} · {pendingDevice.platform}</p><button className="button primary" onClick={approveDevice}>Approve this device</button></div>}
                 </div>
                 <div className="how-card">
                   <div className="how-title"><Zap size={17}/> <b>How it works</b></div>
@@ -198,7 +226,7 @@ export default function App() {
             <section className="section">
               <div className="section-heading"><div><h2>Live screen</h2><p>View a screen shared by your paired phone</p></div><span className="step-label"><span>02</span> VIEW</span></div>
               <div className="viewer-card">
-                <div className="viewer-top"><div><span className={shareState === 'viewing' ? 'dot green' : 'dot'}></span><b>{shareState === 'viewing' ? 'Live stream' : 'No active stream'}</b></div><div className="viewer-controls"><button className="button secondary small" onClick={startViewer}><ScreenShare size={14}/> Request screen</button><button className="button danger-ghost small" onClick={stopViewer}><X size={14}/> Stop</button></div></div>
+                <div className="viewer-top"><div><span className={shareState === 'viewing' ? 'dot green' : 'dot'}></span><b>{shareState === 'viewing' ? 'Live stream' : 'No active stream'}</b></div><div className="viewer-controls"><button className="button secondary small" onClick={startViewer} disabled={!sessionActive}><ScreenShare size={14}/> Request screen</button><button className="button danger-ghost small" onClick={stopViewer}><X size={14}/> Stop</button></div></div>
                 <div className="video-stage">{shareState === 'idle' && <div className="video-placeholder"><div className="monitor-orb"><Monitor size={31}/></div><b>Your phone screen will appear here</b><p>Pair a phone, then request a screen-sharing session.</p></div>}<video ref={videoRef} autoPlay playsInline controls={shareState === 'viewing'} className={shareState === 'viewing' ? 'video-live' : 'video-hidden'}/></div>
               </div>
             </section>

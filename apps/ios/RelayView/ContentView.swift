@@ -173,6 +173,7 @@ struct ContentView: View {
                             defaults?.set(token, forKey: "deviceToken")
                             defaults?.set(serverURL, forKey: "backendHTTPS")
                             defaults?.set(false, forKey: "broadcastActive")
+                            mediaSession?.stop()
                             socket?.cancel(with: .goingAway, reason: "Screen sharing is moving to ReplayKit extension".data(using: .utf8))
                             socket = nil
                             socketAuthenticated = false
@@ -236,6 +237,12 @@ struct ContentView: View {
                                     pairingStatus = error.localizedDescription
                                 }
                             }
+                        }
+                        .disabled(!phoneApproved || broadcastPrepared)
+                        if broadcastPrepared {
+                            Text("Stop the ReplayKit broadcast and return here before sending files.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
                         if let selectedFileName {
                             Text("Selected: \(selectedFileName)")

@@ -35,6 +35,10 @@ The separate backend repository contains the authenticated pairing API and WebSo
 
 Backend setup, API routes, security controls, and production limitations are documented in the backend repository README.
 
+## Pairing validation
+
+See [docs/PAIRING-E2E-TEST.md](docs/PAIRING-E2E-TEST.md) for the end-to-end phone pairing flow, automated coverage and device-specific manual checks.
+
 ## Security principles
 
 - Pairing requires approval from both the dashboard and the source phone.

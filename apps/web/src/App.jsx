@@ -140,9 +140,9 @@ export default function App() {
       setPairing(false); setCode('--------'); dashboardTokenRef.current = null; setNotice('Session revoked.');
     } catch (error) { setNotice(error.message || 'Could not revoke session.'); }
   };
-  const startViewer = async () => {
+  const startPeerConnection = async (receiveVideo = true) => {
     if (!ws.current || ws.current.readyState !== WebSocket.OPEN || !sessionActive) {
-      setNotice('Pair and approve a device before requesting its screen.');
+      setNotice('Pair and approve a device before opening a media or file-transfer connection.');
       return;
     }
     pcRef.current?.close();
@@ -218,12 +218,17 @@ export default function App() {
     pc.onicecandidate = (event) => {
       if (event.candidate) ws.current.send(JSON.stringify({ type: 'ice-candidate', candidate: event.candidate }));
     };
-    const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: false });
+    const offer = await pc.createOffer({ offerToReceiveVideo: receiveVideo, offerToReceiveAudio: false });
     await pc.setLocalDescription(offer);
     ws.current.send(JSON.stringify({ type: 'offer', offer }));
-    setShareState('connecting');
-    setNotice('Media request sent. Start screen or camera sharing on your phone and keep RelayView open.');
+    if (receiveVideo) setShareState('connecting');
+    setNotice(receiveVideo
+      ? 'Media request sent. Start screen or camera sharing on your phone and keep RelayView open.'
+      : 'File-transfer connection requested. Open RelayView on your phone and choose a file when the channel is ready.');
   };
+
+  const startViewer = () => startPeerConnection(true);
+  const startFileTransfer = () => startPeerConnection(false);
 
   const stopViewer = () => {
     if (ws.current?.readyState === WebSocket.OPEN && sessionActive) {
@@ -325,7 +330,7 @@ export default function App() {
           </>}
 
           {selected === 'devices' && <section className="section page-panel"><h2>My devices</h2><p className="subheading">Manage phones and computers paired to your personal workspace.</p>{online.length ? online.map(device => <div className="empty-devices" key={device.id}><Smartphone size={27}/><b>{device.name}</b><p>{device.platform} · {device.status}</p><button className="button secondary" onClick={revokeSession}>Revoke session</button></div>) : <div className="empty-devices"><Smartphone size={27}/><b>No paired devices</b><p>Start by creating a pairing session from Overview.</p><button className="button primary" onClick={() => setSelected('overview')}>Go to overview</button></div>}</section>}
-          {selected === 'files' && <section className="section page-panel"><h2>Shared files</h2><p className="subheading">Only files explicitly selected and shared from a device will appear here.</p><div className="notice"><FolderOpen size={15}/><span>{transferStatus}</span></div>{sharedFiles.length ? sharedFiles.map(file => <div className="empty-devices" key={file.id}><div className="empty-device-icon"><FileImage size={24}/></div><b>{file.name}</b><p>{(file.size / (1024 * 1024)).toFixed(2)} MB · Received from your phone</p><a className="button primary" href={file.url} download={file.name}><ArrowDownToLine size={15}/> Download file</a></div>) : <div className="empty-devices"><FolderOpen size={27}/><b>No files received yet</b><p>Choose a file on your phone after a media connection has been established. It will appear here for download.</p></div>}</section>}
+          {selected === 'files' && <section className="section page-panel"><h2>Shared files</h2><p className="subheading">Only files explicitly selected and shared from a device will appear here.</p><div className="notice"><FolderOpen size={15}/><span>{transferStatus}</span></div><button className="button primary" onClick={startFileTransfer} disabled={!sessionActive}><Link2 size={15}/> Connect phone for file transfer</button>{sharedFiles.length ? sharedFiles.map(file => <div className="empty-devices" key={file.id}><div className="empty-device-icon"><FileImage size={24}/></div><b>{file.name}</b><p>{(file.size / (1024 * 1024)).toFixed(2)} MB · Received from your phone</p><a className="button primary" href={file.url} download={file.name}><ArrowDownToLine size={15}/> Download file</a></div>) : <div className="empty-devices"><FolderOpen size={27}/><b>No files received yet</b><p>Connect the phone above, then choose a file on the phone. Received files will appear here for download.</p></div>}</section>}
           {selected === 'security' && <section className="section page-panel"><h2>Security & permissions</h2><p className="subheading">RelayView is designed for your own devices and consent-based support.</p><div className="security-list"><div><ShieldCheck/><span><b>Visible approval</b><small>Every screen or camera session must be approved on the source phone.</small></span><Check/></div><div><LockKeyhole/><span><b>Scoped sharing</b><small>No silent access to messages, passwords, app databases or private files.</small></span><Check/></div><div><Wifi/><span><b>Encrypted transport</b><small>WebRTC encrypts real-time media in transit. Production also needs secure signalling and authenticated sessions.</small></span><Check/></div><div><X/><span><b>Revocation</b><small>End a session from the dashboard or the source device at any time.</small></span><Check/></div></div></section>}
 
           <div className="notice"><Activity size={15}/><span>{notice}</span><button onClick={() => setNotice('Ready.')}>Dismiss</button></div>

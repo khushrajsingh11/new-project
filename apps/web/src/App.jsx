@@ -14,8 +14,6 @@ export default function App() {
   const [pendingDevice, setPendingDevice] = useState(null);
   const [sessionActive, setSessionActive] = useState(false);
   const [connected, setConnected] = useState(false);
-  const [deviceName, setDeviceName] = useState('My device');
-  const [platform, setPlatform] = useState('Android');
   const [pairing, setPairing] = useState(false);
   const [notice, setNotice] = useState('Your dashboard is ready. Pair a device to begin.');
   const [selected, setSelected] = useState('overview');
@@ -220,7 +218,7 @@ export default function App() {
 
             <section className="section">
               <div className="section-heading"><div><h2>Connected devices</h2><p>Devices you've paired with this workspace</p></div><button className="text-button" onClick={() => setSelected('devices')}>Manage devices <ChevronRight size={14}/></button></div>
-              <div className="empty-devices"><div className="empty-device-icon"><Smartphone size={24}/></div><b>No devices connected yet</b><p>Your phone will appear here after successful pairing.</p><button className="text-button" onClick={createPairing}>Pair your first device <ChevronRight size={14}/></button></div>
+              {online.length ? online.map(device => <div className="empty-devices" key={device.id}><div className="empty-device-icon"><Smartphone size={24}/></div><b>{device.name}</b><p>{device.platform} · {device.status}</p>{sessionActive && <button className="text-button" onClick={revokeSession}>Revoke this device <ChevronRight size={14}/></button>}</div>) : <div className="empty-devices"><div className="empty-device-icon"><Smartphone size={24}/></div><b>No devices connected yet</b><p>Your phone will appear here after successful pairing.</p><button className="text-button" onClick={createPairing}>Pair your first device <ChevronRight size={14}/></button></div>}
             </section>
 
             <section className="section">
@@ -232,7 +230,7 @@ export default function App() {
             </section>
           </>}
 
-          {selected === 'devices' && <section className="section page-panel"><h2>My devices</h2><p className="subheading">Manage phones and computers paired to your personal workspace.</p><div className="empty-devices"><Smartphone size={27}/><b>No paired devices</b><p>Start by creating a pairing session from Overview.</p><button className="button primary" onClick={() => setSelected('overview')}>Go to overview</button></div></section>}
+          {selected === 'devices' && <section className="section page-panel"><h2>My devices</h2><p className="subheading">Manage phones and computers paired to your personal workspace.</p>{online.length ? online.map(device => <div className="empty-devices" key={device.id}><Smartphone size={27}/><b>{device.name}</b><p>{device.platform} · {device.status}</p><button className="button secondary" onClick={revokeSession}>Revoke session</button></div>) : <div className="empty-devices"><Smartphone size={27}/><b>No paired devices</b><p>Start by creating a pairing session from Overview.</p><button className="button primary" onClick={() => setSelected('overview')}>Go to overview</button></div>}</section>}
           {selected === 'files' && <section className="section page-panel"><h2>Shared files</h2><p className="subheading">Only files explicitly selected and shared from a device will appear here.</p><div className="empty-devices"><FolderOpen size={27}/><b>No files shared</b><p>File access will use the operating system's file picker on each device.</p></div></section>}
           {selected === 'security' && <section className="section page-panel"><h2>Security & permissions</h2><p className="subheading">RelayView is designed for your own devices and consent-based support.</p><div className="security-list"><div><ShieldCheck/><span><b>Visible approval</b><small>Every screen or camera session must be approved on the source phone.</small></span><Check/></div><div><LockKeyhole/><span><b>Scoped sharing</b><small>No silent access to messages, passwords, app databases or private files.</small></span><Check/></div><div><Wifi/><span><b>Encrypted transport</b><small>WebRTC encrypts real-time media in transit. Production also needs secure signalling and authenticated sessions.</small></span><Check/></div><div><X/><span><b>Revocation</b><small>End a session from the dashboard or the source device at any time.</small></span><Check/></div></div></section>}
 

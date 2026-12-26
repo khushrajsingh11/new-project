@@ -13,8 +13,8 @@ A consent-based personal device access dashboard for devices you own or are auth
 ## Repository structure
 
 - `apps/web`: browser dashboard
-- `apps/android`: Android companion scaffold
-- `apps/ios`: iOS companion scaffold
+- `apps/android`: Android companion app project
+- `apps/ios`: iOS app and ReplayKit extension Xcode project
 - Backend service: https://github.com/khushrajsingh11/new-repo-backend
 
 ## Local development

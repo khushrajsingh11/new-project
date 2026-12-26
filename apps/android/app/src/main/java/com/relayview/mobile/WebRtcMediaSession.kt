@@ -47,6 +47,7 @@ class WebRtcMediaSession(
     private var videoSource: VideoSource? = null
     private var videoTrack: VideoTrack? = null
     private var fileChannel: DataChannel? = null
+    private val pendingRemoteIceCandidates = mutableListOf<IceCandidate>()
     private val disposed = AtomicBoolean(false)
 
     init {
@@ -124,7 +125,12 @@ class WebRtcMediaSession(
                     candidate.optInt("sdpMLineIndex"),
                     candidate.optString("candidate")
                 )
-                peer?.addIceCandidate(ice)
+                val currentPeer = peer
+                if (currentPeer?.remoteDescription != null) {
+                    currentPeer.addIceCandidate(ice)
+                } else {
+                    synchronized(pendingRemoteIceCandidates) { pendingRemoteIceCandidates.add(ice) }
+                }
             }
             "answer" -> {
                 val answer = message.optJSONObject("answer") ?: return
@@ -144,6 +150,10 @@ class WebRtcMediaSession(
         connection.setRemoteDescription(object : SdpObserver {
             override fun onCreateSuccess(description: SessionDescription?) {}
             override fun onSetSuccess() {
+                val queued = synchronized(pendingRemoteIceCandidates) {
+                    pendingRemoteIceCandidates.toList().also { pendingRemoteIceCandidates.clear() }
+                }
+                queued.forEach { connection.addIceCandidate(it) }
                 connection.createAnswer(object : SdpObserver {
                     override fun onCreateSuccess(answer: SessionDescription?) {
                         if (answer == null) return
@@ -270,6 +280,7 @@ class WebRtcMediaSession(
         peer?.close()
         peer?.dispose()
         peer = null
+        synchronized(pendingRemoteIceCandidates) { pendingRemoteIceCandidates.clear() }
         onStatus("Media sharing stopped on this phone.")
     }
 

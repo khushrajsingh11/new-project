@@ -125,11 +125,12 @@ struct ContentView: View {
                         Label("SCREEN BROADCAST", systemImage: "rectangle.on.rectangle")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
-                        Text("Start a broadcast using Apple's system picker. iOS shows the broadcast status and lets you stop it.")
+                        Text("Start a broadcast using Apple's system picker after pairing. ReplayKit-to-WebRTC frame transport is not implemented yet.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         ReplayKitBroadcastButton()
                             .frame(height: 52)
+                            .disabled(!phoneApproved)
                     }
                     .padding(18)
                     .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))

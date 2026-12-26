@@ -146,8 +146,7 @@ export default function App() {
       setShareState('viewing');
       setNotice('Live phone media connected.');
     };
-    pc.ondatachannel = (event) => {
-      const channel = event.channel;
+    const attachDataChannel = (channel) => {
       channel.binaryType = 'arraybuffer';
       channel.onopen = () => setTransferStatus('Secure file-transfer channel ready.');
       channel.onclose = () => setTransferStatus('File-transfer channel closed.');
@@ -193,13 +192,15 @@ export default function App() {
         setTransferStatus('Receiving ' + transfer.name + ' · ' + Math.round(transfer.received / transfer.size * 100) + '%');
       };
     };
+    pc.ondatachannel = (event) => attachDataChannel(event.channel);
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
         setShareState('idle');
         setNotice('The media connection was interrupted. Stop and request the stream again.');
       }
     };
-    pc.createDataChannel('relayview-files', { ordered: true });
+    const fileChannel = pc.createDataChannel('relayview-files', { ordered: true });
+    attachDataChannel(fileChannel);
     pc.onicecandidate = (event) => {
       if (event.candidate) ws.current.send(JSON.stringify({ type: 'ice-candidate', candidate: event.candidate }));
     };

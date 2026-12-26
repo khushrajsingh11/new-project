@@ -38,11 +38,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB8DCFB), background = Color(0xFF090D14), surface = Color(0xFF101822))) {
                 var code by remember { mutableStateOf("") }
-                var serverUrl by remember { mutableStateOf("https://YOUR-SERVER-HOST") }
+                var serverUrl by remember { mutableStateOf("https://relayview-core-production.up.railway.app") }
                 var deviceToken by remember { mutableStateOf<String?>(null) }
                 var status by remember { mutableStateOf("Enter the backend address and pairing code.") }
                 var paired by remember { mutableStateOf(false) }
                 var approved by remember { mutableStateOf(false) }
+                var socketAuthenticated by remember { mutableStateOf(false) }
+                var phoneApprovalSent by remember { mutableStateOf(false) }
                 var sharing by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
                 Surface(Modifier.fillMaxSize(), color = Color(0xFF090D14)) {
@@ -75,15 +77,24 @@ class MainActivity : ComponentActivity() {
                                             runOnUiThread {
                                                 val message = JSONObject(text)
                                                 when (message.optString("type")) {
-                                                    "authenticated" -> status = "Pairing request sent. Review the dashboard and approve on this phone."
-                                                    "pairing-approved" -> { approved = true; status = "Device paired. You can now request screen sharing." }
-                                                    "session-revoked", "session-expired", "session-ended" -> { approved = false; paired = false; status = "Session ended. Pair again to reconnect." }
+                                                    "authenticated" -> { socketAuthenticated = true; status = "Connected securely. Review the dashboard, then approve this phone." }
+                                                    "device-confirmed" -> { phoneApprovalSent = true; if (!approved) status = "Phone approval received. Waiting for dashboard approval." }
+                                                    "pairing-approved" -> { approved = true; phoneApprovalSent = true; status = "Device paired. You can now request screen sharing." }
+                                                    "session-revoked", "session-expired", "session-ended" -> { stopService(Intent(this@MainActivity, ScreenCaptureService::class.java)); sharing = false; approved = false; phoneApprovalSent = false; socketAuthenticated = false; paired = false; status = "Session ended. Pair again to reconnect." }
                                                     "error" -> status = message.optString("message", "Signalling error")
                                                 }
                                             }
                                         }
                                         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                                            runOnUiThread { status = "Secure signalling connection failed: " + (t.message ?: "unknown error") }
+                                            runOnUiThread {
+                                                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
+                                                sharing = false
+                                                approved = false
+                                                phoneApprovalSent = false
+                                                socketAuthenticated = false
+                                                paired = false
+                                                status = "Secure signalling connection failed: " + (t.message ?: "unknown error")
+                                            }
                                         }
                                     })
                                     paired = true
@@ -91,11 +102,16 @@ class MainActivity : ComponentActivity() {
                                 } catch (error: Exception) { status = error.message ?: "Pairing failed." }
                             }
                         }) { Text(if (paired) "Pairing requested" else "Request pairing") }
-                        if (paired && !approved) {
-                            Button(modifier = Modifier.fillMaxWidth(), onClick = {
-                                pairingSocket?.send(JSONObject().put("type", "confirm-device").toString())
-                                status = "Phone approval sent. Waiting for dashboard approval."
-                            }) { Text("Approve this phone") }
+                        if (paired && socketAuthenticated && !approved) {
+                            Button(enabled = !phoneApprovalSent, modifier = Modifier.fillMaxWidth(), onClick = {
+                                val sent = pairingSocket?.send(JSONObject().put("type", "confirm-device").toString()) == true
+                                if (sent) {
+                                    phoneApprovalSent = true
+                                    status = "Phone approval sent. Waiting for dashboard approval."
+                                } else {
+                                    status = "The secure connection is not ready. Reconnect before approving."
+                                }
+                            }) { Text(if (phoneApprovalSent) "Approval sent" else "Approve this phone") }
                         }
                         Text(status, color = Color(0xFF8FC5ED))
                         Spacer(Modifier.height(8.dp))

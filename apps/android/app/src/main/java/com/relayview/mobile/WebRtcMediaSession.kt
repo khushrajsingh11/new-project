@@ -272,7 +272,7 @@ class WebRtcMediaSession(
         if (channel.state() == DataChannel.State.OPEN) onStatus("Secure file-transfer channel is ready.")
     }
 
-    suspend fun sendFile(uri: Uri, displayName: String, mimeType: String, sizeBytes: Long) {
+    suspend fun sendFile(uri: Uri, displayName: String, mimeType: String, sizeBytes: Long, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
         require(sizeBytes in 1..MAX_FILE_BYTES) { "Choose a file smaller than 100 MB." }
         val channel = fileChannel ?: error("First start a screen or camera session and request it from the laptop.")
         require(channel.state() == DataChannel.State.OPEN) { "The secure file-transfer channel is not ready yet." }
@@ -296,12 +296,16 @@ class WebRtcMediaSession(
                     if (read < 0) break
                     total += read
                     require(total <= MAX_FILE_BYTES) { "The selected file exceeds the 100 MB transfer limit." }
-                    while (channel.bufferedAmount() > MAX_BUFFERED_BYTES) Thread.sleep(30)
+                    while (channel.bufferedAmount() > MAX_BUFFERED_BYTES) {
+                        check(channel.state() == DataChannel.State.OPEN) { "The file-transfer channel closed during upload." }
+                        Thread.sleep(30)
+                    }
                     val bytes = ByteArray(read)
                     System.arraycopy(buffer, 0, bytes, 0, read)
                     check(channel.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), true))) {
                         "The secure file-transfer channel closed during upload."
                     }
+                    onProgress(total, sizeBytes)
                 }
             }
             sendText(channel, JSONObject().put("type", "file-end").put("id", fileId))

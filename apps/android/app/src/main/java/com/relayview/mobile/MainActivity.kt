@@ -111,18 +111,51 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-                    if (uri != null) {
+                suspend fun sendSelectedFiles(uris: List<Uri>) {
+                    if (uris.isEmpty()) return
+                    scope.launch {
+                        try {
+                            fileStatus = "Preparing ${uris.size} selected item(s)…"
+                            var completed = 0
+                            for (uri in uris) {
+                                val details = withContext(Dispatchers.IO) { readFileDetails(uri) }
+                                fileStatus = "Sending ${details.first} (${completed + 1}/${uris.size})…"
+                                mediaSession?.sendFile(uri, details.first, details.second, details.third) { sent, total ->
+                                    runOnUiThread {
+                                        fileStatus = "Sending ${details.first} · ${(sent * 100 / total).toInt()}%"
+                                    }
+                                } ?: error("Connect the phone for file transfer from the laptop first.")
+                                completed++
+                                fileStatus = "Sent ${completed}/${uris.size} files."
+                            }
+                            fileStatus = "Transfer complete. ${completed} file(s) sent to your laptop."
+                        } catch (error: Exception) {
+                            fileStatus = error.message ?: "File transfer failed."
+                        }
+                    }
+                }
+
+                val multiFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    scope.launch { sendSelectedFiles(uris) }
+                }
+
+                val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+                    if (treeUri != null) {
                         scope.launch {
                             try {
-                                fileStatus = "Preparing selected file…"
-                                val details = withContext(Dispatchers.IO) { readFileDetails(uri) }
-                                fileStatus = "Sending " + details.first + "…"
-                                mediaSession?.sendFile(uri, details.first, details.second, details.third)
-                                    ?: error("Pair this phone and start a media session first.")
-                                fileStatus = "Sent " + details.first + " to your laptop."
+                                contentResolver.takePersistableUriPermission(
+                                    treeUri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                                fileStatus = "Scanning selected folder…"
+                                val files = withContext(Dispatchers.IO) { collectFolderFiles(treeUri) }
+                                if (files.isEmpty()) {
+                                    fileStatus = "No readable files found in that folder."
+                                } else {
+                                    sendSelectedFiles(files)
+                                }
                             } catch (error: Exception) {
-                                fileStatus = error.message ?: "File transfer failed."
+                                fileStatus = error.message ?: "Could not read the selected folder."
                             }
                         }
                     }
@@ -282,14 +315,20 @@ class MainActivity : ComponentActivity() {
                         HorizontalDivider(color = Color(0xFF263342))
                         Text("SEND A FILE", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FC5ED))
                         Text(
-                            "Choose a document or photo explicitly. First click Connect phone for file transfer on the laptop dashboard. The file is sent peer-to-peer. Limit: 100 MB per file.",
+                            "Choose multiple files or a folder. First click Connect phone for file transfer on the laptop dashboard. Selected files are sent peer-to-peer, one at a time. Limit: 100 MB per file and 500 files per folder selection.",
                             color = Color(0xFF91A3B5)
                         )
                         OutlinedButton(
                             enabled = approved,
-                            onClick = { filePicker.launch(arrayOf("*/*")) },
+                            onClick = { multiFilePicker.launch(arrayOf("*/*")) },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Choose and send a file") }
+                        ) { Text("Choose files") }
+                        OutlinedButton(
+                            enabled = approved,
+                            onClick = { folderPicker.launch(null) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Choose a folder") }
+                        Text("You choose exactly which files or folder to share. Android does not expose private app data or the entire phone storage.", color = Color(0xFF718397), style = MaterialTheme.typography.bodySmall)
                         Text(fileStatus, color = Color(0xFF91A3B5), style = MaterialTheme.typography.bodySmall)
 
                         Spacer(Modifier.height(8.dp))
@@ -302,6 +341,38 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun collectFolderFiles(treeUri: Uri): List<Uri> {
+        val result = mutableListOf<Uri>()
+        val rootId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+        fun visit(documentId: String, depth: Int) {
+            if (depth > 12 || result.size >= 500) return
+            val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+            contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+                ),
+                null, null, null
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val mimeIndex = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext() && result.size < 500) {
+                    if (idIndex < 0 || mimeIndex < 0) continue
+                    val childId = cursor.getString(idIndex) ?: continue
+                    val mime = cursor.getString(mimeIndex) ?: "application/octet-stream"
+                    if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
+                        visit(childId, depth + 1)
+                    } else {
+                        result.add(android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, childId))
+                    }
+                }
+            }
+        }
+        visit(rootId, 0)
+        return result
     }
 
     private fun readFileDetails(uri: Uri): Triple<String, String, Long> {

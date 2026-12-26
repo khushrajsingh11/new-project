@@ -6,6 +6,7 @@ import AVFoundation
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pairingCode = ""
     @State private var paired = false
     @State private var cameraGranted = false
@@ -157,30 +158,61 @@ struct ContentView: View {
                     .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("SCREEN BROADCAST", systemImage: "rectangle.on.rectangle")
+                        Label("SCREEN SHARING", systemImage: "rectangle.on.rectangle")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
-                        Text("Start a broadcast using Apple's system picker after pairing. ReplayKit-to-WebRTC frame transport is not implemented yet.")
+                        Text("Prepare the secure connection, then start the broadcast with Apple's system picker. iOS keeps its system broadcast indicator visible while sharing.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                        ReplayKitBroadcastButton()
-                            .frame(height: 52)
-                            .disabled(!phoneApproved)
+                        Button("Prepare screen broadcast") {
+                            guard phoneApproved, let token = deviceToken else { return }
+                            let defaults = UserDefaults(suiteName: "group.com.relayview.mobile")
+                            defaults?.set(token, forKey: "deviceToken")
+                            defaults?.set(serverURL, forKey: "backendHTTPS")
+                            defaults?.set(false, forKey: "broadcastActive")
+                            socket?.cancel(with: .goingAway, reason: "Screen sharing is moving to ReplayKit extension".data(using: .utf8))
+                            socket = nil
+                            socketAuthenticated = false
+                            broadcastPrepared = true
+                            pairingStatus = "Ready. Tap the system broadcast control below and choose RelayView."
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!phoneApproved || broadcastPrepared)
+                        if broadcastPrepared {
+                            ReplayKitBroadcastButton()
+                                .frame(height: 52)
+                            Text("After stopping the broadcast, return to RelayView to reconnect signalling.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(18)
                     .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("CAMERA PERMISSION", systemImage: "camera")
+                        Label("CAMERA STREAMING", systemImage: "camera")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
-                        Button("Request camera access") {
+                        Button("Start camera sharing") {
                             AVCaptureDevice.requestAccess(for: .video) { allowed in
-                                DispatchQueue.main.async { cameraGranted = allowed }
+                                DispatchQueue.main.async {
+                                    cameraGranted = allowed
+                                    guard allowed else {
+                                        pairingStatus = "Camera permission was not granted."
+                                        return
+                                    }
+                                    do {
+                                        try mediaSession?.startCameraCapture()
+                                        pairingStatus = "Camera is ready. Click Request screen / camera on your laptop."
+                                    } catch {
+                                        pairingStatus = error.localizedDescription
+                                    }
+                                }
                             }
                         }
                         .buttonStyle(.bordered)
-                        Text(cameraGranted ? "Camera permission granted. A visible camera preview/stream is not yet enabled." : "Camera access is requested only after you tap the button.")
+                        .disabled(!phoneApproved || broadcastPrepared)
+                        Text(cameraGranted ? "Camera permission granted. Streaming begins when requested from the laptop." : "Camera access is requested only after you tap Start camera sharing.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -191,7 +223,17 @@ struct ContentView: View {
                         Label("SHARE A FILE", systemImage: "doc")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
-                        FileImporterButton { url in selectedFileName = url.lastPathComponent }
+                        FileImporterButton { url in
+                            selectedFileName = url.lastPathComponent
+                            Task {
+                                do {
+                                    try await mediaSession?.sendFile(from: url)
+                                    pairingStatus = "File sent to your laptop: " + url.lastPathComponent
+                                } catch {
+                                    pairingStatus = error.localizedDescription
+                                }
+                            }
+                        }
                         if let selectedFileName {
                             Text("Selected: \(selectedFileName)")
                                 .font(.footnote)
@@ -209,6 +251,32 @@ struct ContentView: View {
             }
             .background(Color(red: 0.035, green: 0.05, blue: 0.08))
             .toolbar(.hidden, for: .navigationBar)
+            .onChange(of: scenePhase) { phase in
+                guard phase == .active else { return }
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    let defaults = UserDefaults(suiteName: "group.com.relayview.mobile")
+                    guard defaults?.bool(forKey: "broadcastActive") != true,
+                          paired,
+                          let token = deviceToken,
+                          socket?.state != .running,
+                          let base = URL(string: serverURL),
+                          let wsURL = URL(string: base.absoluteString.replacingOccurrences(of: "https://", with: "wss://")) else { return }
+                    let task = URLSession.shared.webSocketTask(with: wsURL)
+                    socket = task
+                    task.resume()
+                    do {
+                        let auth = try JSONSerialization.data(withJSONObject: ["type": "authenticate", "token": token])
+                        try await task.send(.data(auth))
+                        socketAuthenticated = true
+                        Task { await receiveMessages(task) }
+                        broadcastPrepared = false
+                        pairingStatus = "Reconnected to RelayView signalling."
+                    } catch {
+                        pairingStatus = "Could not reconnect after screen sharing: " + error.localizedDescription
+                    }
+                }
+            }
         }
     }
 }
@@ -233,9 +301,7 @@ struct FileImporterButton: View {
             .buttonStyle(.bordered)
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
                 if case .success(let urls) = result, let url = urls.first {
-                    let access = url.startAccessingSecurityScopedResource()
                     onSelect(url)
-                    if access { url.stopAccessingSecurityScopedResource() }
                 }
             }
     }

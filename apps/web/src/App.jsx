@@ -19,6 +19,9 @@ export default function App() {
   const [selected, setSelected] = useState('overview');
   const [online, setOnline] = useState([]);
   const [shareState, setShareState] = useState('idle');
+  const [sharedFiles, setSharedFiles] = useState([]);
+  const [transferStatus, setTransferStatus] = useState('Files chosen on your phone will appear here.');
+  const incomingFileRef = useRef(null);
   const [showHelp, setShowHelp] = useState(false);
   const ws = useRef(null);
   const videoRef = useRef(null);
@@ -67,9 +70,14 @@ export default function App() {
         const answer = await pcRef.current.createAnswer(); await pcRef.current.setLocalDescription(answer);
         socket.send(JSON.stringify({ type: 'answer', answer }));
       }
+      if (msg.type === 'answer' && pcRef.current && msg.answer) {
+        try { await pcRef.current.setRemoteDescription(msg.answer); } catch (error) { setNotice('Could not apply the phone media answer: ' + error.message); }
+      }
       if (msg.type === 'ice-candidate' && pcRef.current && msg.candidate) { try { await pcRef.current.addIceCandidate(msg.candidate); } catch {} }
       if (['session-ended', 'session-expired', 'session-revoked'].includes(msg.type)) {
         setOnline([]); setSessionActive(false); setPendingDevice(null); setShareState('idle'); setPairing(false);
+        pcRef.current?.close(); pcRef.current = null;
+        incomingFileRef.current = null;
         if (videoRef.current) videoRef.current.srcObject = null; setNotice('The secure session has ended. Create a new pairing code to reconnect.');
       }
       if (msg.type === 'error') setNotice(msg.message || 'Connection error.');
@@ -124,30 +132,92 @@ export default function App() {
       setNotice('Pair and approve a device before requesting its screen.');
       return;
     }
+    pcRef.current?.close();
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
     });
     pcRef.current = pc;
     pc.ontrack = (event) => {
-      if (videoRef.current) videoRef.current.srcObject = event.streams[0];
+      if (videoRef.current) {
+        const stream = event.streams?.[0] || new MediaStream();
+        if (!event.streams?.[0]) stream.addTrack(event.track);
+        videoRef.current.srcObject = stream;
+      }
       setShareState('viewing');
+      setNotice('Live phone media connected.');
     };
+    pc.ondatachannel = (event) => {
+      const channel = event.channel;
+      channel.binaryType = 'arraybuffer';
+      channel.onopen = () => setTransferStatus('Secure file-transfer channel ready.');
+      channel.onclose = () => setTransferStatus('File-transfer channel closed.');
+      channel.onerror = () => setTransferStatus('File-transfer channel error.');
+      channel.onmessage = async (messageEvent) => {
+        if (typeof messageEvent.data === 'string') {
+          let packet;
+          try { packet = JSON.parse(messageEvent.data); } catch { return; }
+          if (packet.type === 'file-start') {
+            if (!Number.isFinite(packet.size) || packet.size < 1 || packet.size > 100 * 1024 * 1024) {
+              incomingFileRef.current = null;
+              setTransferStatus('Rejected a file larger than the 100 MB transfer limit.');
+              return;
+            }
+            incomingFileRef.current = { id: packet.id, name: String(packet.name || 'shared-file'), mimeType: String(packet.mimeType || 'application/octet-stream'), size: packet.size, received: 0, chunks: [] };
+            setTransferStatus('Receiving ' + String(packet.name || 'file') + '…');
+          } else if (packet.type === 'file-end' && incomingFileRef.current?.id === packet.id) {
+            const transfer = incomingFileRef.current;
+            incomingFileRef.current = null;
+            if (transfer.received !== transfer.size) {
+              setTransferStatus('File transfer ended unexpectedly. Please send the file again.');
+              return;
+            }
+            const blob = new Blob(transfer.chunks, { type: transfer.mimeType });
+            const url = URL.createObjectURL(blob);
+            setSharedFiles(items => [{ id: transfer.id, name: transfer.name, size: transfer.size, url, createdAt: new Date().toISOString() }, ...items]);
+            setTransferStatus('Received ' + transfer.name + '. It is ready to download.');
+            setNotice('Received a file from your phone: ' + transfer.name);
+          }
+          return;
+        }
+        const transfer = incomingFileRef.current;
+        if (!transfer) return;
+        const chunk = messageEvent.data instanceof Blob ? await messageEvent.data.arrayBuffer() : messageEvent.data;
+        if (!(chunk instanceof ArrayBuffer)) return;
+        transfer.received += chunk.byteLength;
+        if (transfer.received > transfer.size || transfer.received > 100 * 1024 * 1024) {
+          incomingFileRef.current = null;
+          setTransferStatus('File transfer exceeded the declared size and was stopped.');
+          return;
+        }
+        transfer.chunks.push(chunk);
+        setTransferStatus('Receiving ' + transfer.name + ' · ' + Math.round(transfer.received / transfer.size * 100) + '%');
+      };
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        setShareState('idle');
+        setNotice('The media connection was interrupted. Stop and request the stream again.');
+      }
+    };
+    pc.createDataChannel('relayview-files', { ordered: true });
     pc.onicecandidate = (event) => {
       if (event.candidate) ws.current.send(JSON.stringify({ type: 'ice-candidate', candidate: event.candidate }));
     };
-    const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: true });
+    const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: false });
     await pc.setLocalDescription(offer);
     ws.current.send(JSON.stringify({ type: 'offer', offer }));
     setShareState('connecting');
-    setNotice('Viewer request sent. Accept screen sharing on your phone.');
+    setNotice('Media request sent. Start screen or camera sharing on your phone and keep RelayView open.');
   };
 
   const stopViewer = () => {
     pcRef.current?.close();
     pcRef.current = null;
+    incomingFileRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
     setShareState('idle');
-    setNotice('Viewing stopped.');
+    setTransferStatus('File-transfer channel closed.');
+    setNotice('Viewing stopped. Stop the capture on your phone as well.');
   };
 
   const nav = [
@@ -230,14 +300,14 @@ export default function App() {
             <section className="section">
               <div className="section-heading"><div><h2>Live screen</h2><p>View a screen shared by your paired phone</p></div><span className="step-label"><span>02</span> VIEW</span></div>
               <div className="viewer-card">
-                <div className="viewer-top"><div><span className={shareState === 'viewing' ? 'dot green' : 'dot'}></span><b>{shareState === 'viewing' ? 'Live stream' : 'No active stream'}</b></div><div className="viewer-controls"><button className="button secondary small" onClick={startViewer} disabled={!sessionActive}><ScreenShare size={14}/> Request screen</button><button className="button danger-ghost small" onClick={stopViewer}><X size={14}/> Stop</button></div></div>
+                <div className="viewer-top"><div><span className={shareState === 'viewing' ? 'dot green' : 'dot'}></span><b>{shareState === 'viewing' ? 'Live phone media' : shareState === 'connecting' ? 'Connecting…' : 'No active stream'}</b></div><div className="viewer-controls"><button className="button secondary small" onClick={startViewer} disabled={!sessionActive}><ScreenShare size={14}/> Request screen / camera</button><button className="button danger-ghost small" onClick={stopViewer}><X size={14}/> Stop</button></div></div>
                 <div className="video-stage">{shareState === 'idle' && <div className="video-placeholder"><div className="monitor-orb"><Monitor size={31}/></div><b>Your phone screen will appear here</b><p>Pair a phone, then request a screen-sharing session.</p></div>}<video ref={videoRef} autoPlay playsInline controls={shareState === 'viewing'} className={shareState === 'viewing' ? 'video-live' : 'video-hidden'}/></div>
               </div>
             </section>
           </>}
 
           {selected === 'devices' && <section className="section page-panel"><h2>My devices</h2><p className="subheading">Manage phones and computers paired to your personal workspace.</p>{online.length ? online.map(device => <div className="empty-devices" key={device.id}><Smartphone size={27}/><b>{device.name}</b><p>{device.platform} · {device.status}</p><button className="button secondary" onClick={revokeSession}>Revoke session</button></div>) : <div className="empty-devices"><Smartphone size={27}/><b>No paired devices</b><p>Start by creating a pairing session from Overview.</p><button className="button primary" onClick={() => setSelected('overview')}>Go to overview</button></div>}</section>}
-          {selected === 'files' && <section className="section page-panel"><h2>Shared files</h2><p className="subheading">Only files explicitly selected and shared from a device will appear here.</p><div className="empty-devices"><FolderOpen size={27}/><b>No files shared</b><p>File access will use the operating system's file picker on each device.</p></div></section>}
+          {selected === 'files' && <section className="section page-panel"><h2>Shared files</h2><p className="subheading">Only files explicitly selected and shared from a device will appear here.</p><div className="notice"><FolderOpen size={15}/><span>{transferStatus}</span></div>{sharedFiles.length ? sharedFiles.map(file => <div className="empty-devices" key={file.id}><div className="empty-device-icon"><FileImage size={24}/></div><b>{file.name}</b><p>{(file.size / (1024 * 1024)).toFixed(2)} MB · Received from your phone</p><a className="button primary" href={file.url} download={file.name}><ArrowDownToLine size={15}/> Download file</a></div>) : <div className="empty-devices"><FolderOpen size={27}/><b>No files received yet</b><p>Choose a file on your phone after a media connection has been established. It will appear here for download.</p></div>}</section>}
           {selected === 'security' && <section className="section page-panel"><h2>Security & permissions</h2><p className="subheading">RelayView is designed for your own devices and consent-based support.</p><div className="security-list"><div><ShieldCheck/><span><b>Visible approval</b><small>Every screen or camera session must be approved on the source phone.</small></span><Check/></div><div><LockKeyhole/><span><b>Scoped sharing</b><small>No silent access to messages, passwords, app databases or private files.</small></span><Check/></div><div><Wifi/><span><b>Encrypted transport</b><small>WebRTC encrypts real-time media in transit. Production also needs secure signalling and authenticated sessions.</small></span><Check/></div><div><X/><span><b>Revocation</b><small>End a session from the dashboard or the source device at any time.</small></span><Check/></div></div></section>}
 
           <div className="notice"><Activity size={15}/><span>{notice}</span><button onClick={() => setNotice('Ready.')}>Dismiss</button></div>

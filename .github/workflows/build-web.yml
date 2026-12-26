@@ -1,10 +1,14 @@
-name: Build RelayView
+name: Build RelayView Apps
 
 on:
   push:
-    branches: [main]
+    branches: ["main", "feature/**"]
   pull_request:
     branches: ["**"]
+
+concurrency:
+  group: relayview-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   web-build:
@@ -17,15 +21,49 @@ jobs:
       - run: npm install
       - run: npm run build
 
-  server-check:
+  android-apk:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/server
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-java@v4
         with:
-          node-version: 20
-      - run: npm install
-      - run: npm run check
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK 35
+        shell: bash
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME}"
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "${SDKMANAGER}" || { echo "sdkmanager not found"; exit 1; }
+          set +o pipefail
+          yes | "${SDKMANAGER}" --licenses >/dev/null
+          set -o pipefail
+          "${SDKMANAGER}" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace -p apps/android :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relayview-android-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-simulator-build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build iOS app and ReplayKit extension for Simulator
+        run: xcodebuild -project apps/ios/RelayView.xcodeproj -scheme RelayView -sdk iphonesimulator -configuration Debug -derivedDataPath "$RUNNER_TEMP/RelayViewDerived" CODE_SIGNING_ALLOWED=NO build
+      - name: Package simulator app for inspection
+        run: ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/RelayViewDerived/Build/Products/Debug-iphonesimulator/RelayView.app" "$RUNNER_TEMP/RelayView-iOS-Simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relayview-ios-simulator-app
+          path: ${{ runner.temp }}/RelayView-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 14

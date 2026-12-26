@@ -1,0 +1,173 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+    A10000000000000000000004 /* RelayViewBroadcastUpload.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* RelayViewBroadcastUpload.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+    A10000000000000000000011 /* RelayViewApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* RelayViewApp.swift */; };
+    A10000000000000000000012 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* ContentView.swift */; };
+    A10000000000000000000013 /* BroadcastSampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* BroadcastSampleHandler.swift */; };
+
+    C10000000000000000000001 /* PBXContainerItemProxy */ = {
+      isa = PBXContainerItemProxy;
+      containerPortal = D10000000000000000000001 /* Project object */;
+      proxyType = 1;
+      remoteGlobalIDString = F10000000000000000000002;
+      remoteInfo = RelayViewBroadcastUpload;
+    };
+    C10000000000000000000002 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = F10000000000000000000002 /* RelayViewBroadcastUpload */; targetProxy = C10000000000000000000001 /* PBXContainerItemProxy */; };
+
+    E10000000000000000000001 /* Embed App Extensions */ = {
+      isa = PBXCopyFilesBuildPhase;
+      buildActionMask = 2147483647;
+      dstPath = "";
+      dstSubfolderSpec = 13;
+      files = (A10000000000000000000004 /* RelayViewBroadcastUpload.appex in Embed App Extensions */, );
+      name = "Embed App Extensions";
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    E10000000000000000000002 /* App Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    E10000000000000000000003 /* Extension Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+    E10000000000000000000004 /* App Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000011 /* RelayViewApp.swift in Sources */, A10000000000000000000012 /* ContentView.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+    E10000000000000000000005 /* Extension Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000013 /* BroadcastSampleHandler.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+
+    B10000000000000000000001 /* RelayViewApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayViewApp.swift; sourceTree = "<group>"; };
+    B10000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+    B10000000000000000000003 /* BroadcastSampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BroadcastSampleHandler.swift; sourceTree = "<group>"; };
+    B10000000000000000000004 /* BroadcastExtension Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+    B10000000000000000000005 /* RelayView.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RelayView.app; sourceTree = BUILT_PRODUCTS_DIR; };
+    B10000000000000000000006 /* RelayViewBroadcastUpload.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RelayViewBroadcastUpload.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+
+    110000000000000000000001 = {
+      isa = PBXGroup;
+      children = (110000000000000000000002 /* RelayView */, 110000000000000000000003 /* BroadcastExtension */, 110000000000000000000004 /* Products */, );
+      sourceTree = "<group>";
+    };
+    110000000000000000000002 /* RelayView */ = {isa = PBXGroup; path = RelayView; sourceTree = "<group>"; children = (B10000000000000000000001 /* RelayViewApp.swift */, B10000000000000000000002 /* ContentView.swift */, ); };
+    110000000000000000000003 /* BroadcastExtension */ = {isa = PBXGroup; path = BroadcastExtension; sourceTree = "<group>"; children = (B10000000000000000000003 /* BroadcastSampleHandler.swift */, B10000000000000000000004 /* Info.plist */, ); };
+    110000000000000000000004 /* Products */ = {isa = PBXGroup; name = Products; sourceTree = "<group>"; children = (B10000000000000000000005 /* RelayView.app */, B10000000000000000000006 /* RelayViewBroadcastUpload.appex */, ); };
+
+    F10000000000000000000001 /* RelayView */ = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = 210000000000000000000001 /* App target configs */;
+      buildPhases = (E10000000000000000000004 /* App Sources */, E10000000000000000000002 /* App Frameworks */, E10000000000000000000001 /* Embed App Extensions */, );
+      buildRules = ();
+      dependencies = (C10000000000000000000002 /* PBXTargetDependency */, );
+      name = RelayView;
+      productName = RelayView;
+      productReference = B10000000000000000000005 /* RelayView.app */;
+      productType = "com.apple.product-type.application";
+    };
+    F10000000000000000000002 /* RelayViewBroadcastUpload */ = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = 210000000000000000000002 /* Extension target configs */;
+      buildPhases = (E10000000000000000000005 /* Extension Sources */, E10000000000000000000003 /* Extension Frameworks */, );
+      buildRules = ();
+      dependencies = ();
+      name = RelayViewBroadcastUpload;
+      productName = RelayViewBroadcastUpload;
+      productReference = B10000000000000000000006 /* RelayViewBroadcastUpload.appex */;
+      productType = "com.apple.product-type.app-extension";
+    };
+
+    D10000000000000000000001 /* Project object */ = {
+      isa = PBXProject;
+      attributes = {
+        BuildIndependentTargetsInParallel = 1;
+        LastUpgradeCheck = 1600;
+        TargetAttributes = {
+          F10000000000000000000001 = {CreatedOnToolsVersion = 16.0; };
+          F10000000000000000000002 = {CreatedOnToolsVersion = 16.0; };
+        };
+      };
+      buildConfigurationList = 210000000000000000000003 /* Project configs */;
+      compatibilityVersion = "Xcode 14.0";
+      developmentRegion = en;
+      hasScannedForEncodings = 0;
+      knownRegions = (en, Base, );
+      mainGroup = 110000000000000000000001;
+      productRefGroup = 110000000000000000000004 /* Products */;
+      projectDirPath = "";
+      projectRoot = "";
+      targets = (F10000000000000000000001 /* RelayView */, F10000000000000000000002 /* RelayViewBroadcastUpload */, );
+    };
+
+    310000000000000000000001 /* Project Debug */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+    310000000000000000000002 /* Project Release */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
+    310000000000000000000011 /* App Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CODE_SIGN_STYLE = Automatic;
+        GENERATE_INFOPLIST_FILE = YES;
+        INFOPLIST_KEY_NSCameraUsageDescription = "RelayView uses the camera only when you request camera sharing.";
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+        INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+        INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+        PRODUCT_BUNDLE_IDENTIFIER = com.relayview.mobile;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = "1,2";
+      };
+      name = Debug;
+    };
+    310000000000000000000012 /* App Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        CODE_SIGN_STYLE = Automatic;
+        GENERATE_INFOPLIST_FILE = YES;
+        INFOPLIST_KEY_NSCameraUsageDescription = "RelayView uses the camera only when you request camera sharing.";
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+        INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+        PRODUCT_BUNDLE_IDENTIFIER = com.relayview.mobile;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = "1,2";
+      };
+      name = Release;
+    };
+    310000000000000000000021 /* Extension Debug */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        APPLICATION_EXTENSION_API_ONLY = YES;
+        CODE_SIGN_STYLE = Automatic;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = BroadcastExtension/Info.plist;
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+        PRODUCT_BUNDLE_IDENTIFIER = com.relayview.mobile.BroadcastUpload;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SKIP_INSTALL = YES;
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = "1,2";
+      };
+      name = Debug;
+    };
+    310000000000000000000022 /* Extension Release */ = {
+      isa = XCBuildConfiguration;
+      buildSettings = {
+        APPLICATION_EXTENSION_API_ONLY = YES;
+        CODE_SIGN_STYLE = Automatic;
+        GENERATE_INFOPLIST_FILE = NO;
+        INFOPLIST_FILE = BroadcastExtension/Info.plist;
+        IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+        LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+        PRODUCT_BUNDLE_IDENTIFIER = com.relayview.mobile.BroadcastUpload;
+        PRODUCT_NAME = "$(TARGET_NAME)";
+        SKIP_INSTALL = YES;
+        SWIFT_VERSION = 5.0;
+        TARGETED_DEVICE_FAMILY = "1,2";
+      };
+      name = Release;
+    };
+
+    210000000000000000000001 /* App target configs */ = {isa = XCConfigurationList; buildConfigurations = (310000000000000000000011 /* App Debug */, 310000000000000000000012 /* App Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+    210000000000000000000002 /* Extension target configs */ = {isa = XCConfigurationList; buildConfigurations = (310000000000000000000021 /* Extension Debug */, 310000000000000000000022 /* Extension Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+    210000000000000000000003 /* Project configs */ = {isa = XCConfigurationList; buildConfigurations = (310000000000000000000001 /* Project Debug */, 310000000000000000000002 /* Project Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  };
+  rootObject = D10000000000000000000001 /* Project object */;
+}

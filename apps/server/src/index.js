@@ -135,7 +135,7 @@ app.post('/api/pairings/:code/join', (req, res) => {
 app.post('/api/pairings/approve', dashboardSession, (req, res) => {
   const session = req.relaySession;
   const requestId = String(req.body?.deviceId || '');
-  if (!session.device || !safeEqual(requestId, session.device.id) || session.status !== 'pending') {
+  if (!session.device || !safeEqual(requestId, session.device.id) || session.status !== 'pending' || session.pairingExpiresAt <= Date.now()) {
     return res.status(404).json({ error: 'Pending device request not found.' });
   }
   session.dashboardApproved = true;
@@ -155,7 +155,7 @@ app.post('/api/pairings/revoke', dashboardSession, (req, res) => {
 });
 
 function activateIfApproved(session) {
-  if (session.dashboardApproved && session.deviceApproved && session.status !== 'revoked') {
+  if (session.dashboardApproved && session.deviceApproved && session.status === 'pending' && session.pairingExpiresAt > Date.now()) {
     session.status = 'active';
     session.expiresAt = Date.now() + SESSION_TTL_MS;
     send(session.dashboardSocket, { type: 'device-approved', device: publicDevice(session.device) });

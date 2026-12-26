@@ -13,25 +13,45 @@ A consent-based personal device access dashboard for devices you own or are auth
 ## Repository structure
 
 - `apps/web`: browser dashboard
-- `apps/server`: WebSocket signalling and pairing API
+- `apps/server`: Node.js WebSocket signalling and secure pairing API
+- `apps/android`: Android companion scaffold
+- `apps/ios`: iOS companion scaffold
+- `docs/BACKEND-SECURITY-AND-PAIRING.md`: backend protocol, API and deployment requirements
 - `docs/IOS-ANDROID-CAPABILITIES.md`: platform constraints and implementation plan
 
 ## Local development
 
 Requirements: Node.js 20+
 
+Run the dashboard and signalling server in separate terminals:
+
 ```bash
+cd apps/server
+npm install
+cp .env.example .env
+npm run dev
+```
+
+```bash
+cd apps/web
 npm install
 npm run dev
 ```
 
-The web dashboard runs on http://localhost:5173 and the signalling server on http://localhost:8787.
+The dashboard runs on http://localhost:5173 and the signalling server on http://localhost:8787.
+
+## Backend deployment
+
+Deploy `apps/server` as a persistent Node.js service (not a static Vercel site). Configure `NODE_ENV=production`, `PORT` as required by the host, and `ALLOWED_ORIGINS` with the exact deployed dashboard origin. The service must be exposed through HTTPS/WSS. Set the frontend's `VITE_SIGNAL_URL` to the secure WebSocket URL, for example `wss://your-signalling-host.example`.
+
+The current server uses in-memory pairing state. It is suitable for integration and controlled testing, not multi-instance production use. Review `docs/BACKEND-SECURITY-AND-PAIRING.md` before exposing it publicly.
 
 ## Security principles
 
-- Pairing requires confirmation on the device being added.
-- Session tokens are short-lived.
+- Pairing requires approval from both the dashboard and the source phone.
+- Pairing codes are single-use and expire after five minutes.
+- Session tokens are opaque, short-lived and held in memory.
 - Media is peer-to-peer where possible, with TURN relay as a fallback.
 - Camera and screen sharing are visible and stoppable on the source device.
 - Files are shared only through OS-provided pickers.
-- Do not expose the dashboard publicly without HTTPS, authentication, and production secrets.
+- Never expose the service publicly over plain HTTP or with wildcard CORS.

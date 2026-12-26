@@ -93,9 +93,7 @@ final class BroadcastSampleHandler: RPBroadcastSampleHandler {
         case "offer":
             guard let offer = packet["offer"] as? [String: Any],
                   let sdp = offer["sdp"] as? String,
-                  let factory,
-                  let peerFactory = self.factory else { return }
-            _ = factory
+                  let peerFactory = factory else { return }
             let configuration = RTCConfiguration()
             configuration.iceServers = [
                 RTCIceServer(urlStrings: ["stun:stun.l.google.com:19302"])
@@ -122,6 +120,12 @@ final class BroadcastSampleHandler: RPBroadcastSampleHandler {
                     }
                 }
             }
+        case "ice-candidate":
+            guard let candidate = packet["candidate"] as? [String: Any],
+                  let sdp = candidate["candidate"] as? String else { return }
+            let mid = candidate["sdpMid"] as? String
+            let line = Int32((candidate["sdpMLineIndex"] as? NSNumber)?.intValue ?? 0)
+            peer?.add(RTCIceCandidate(sdp: sdp, sdpMLineIndex: line, sdpMid: mid))
         case "session-revoked", "session-expired", "session-ended":
             finishBroadcastWithError(NSError(domain: "RelayView", code: 102, userInfo: [
                 NSLocalizedDescriptionKey: "The RelayView session has ended."

@@ -226,6 +226,9 @@ export default function App() {
   };
 
   const stopViewer = () => {
+    if (ws.current?.readyState === WebSocket.OPEN && sessionActive) {
+      ws.current.send(JSON.stringify({ type: 'stop-media' }));
+    }
     pcRef.current?.close();
     pcRef.current = null;
     incomingFileRef.current = null;

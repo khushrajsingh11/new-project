@@ -4,3 +4,10 @@ dist
 .env.local
 .DS_Store
 *.log
+
+# Native build outputs
+.gradle/
+**/build/
+DerivedData/
+*.xcarchive
+*.ipa

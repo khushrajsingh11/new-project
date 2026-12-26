@@ -103,9 +103,12 @@ class WebRtcMediaSession(
     }
 
     private fun stopVideoSource() {
-        try { capturer?.stopCapture() } catch (_: Exception) {}
-        capturer?.dispose()
+        // Clear the field before stopCapture: stopping MediaProjection can invoke
+        // its onStop callback synchronously, and that callback calls this method.
+        val activeCapturer = capturer
         capturer = null
+        try { activeCapturer?.stopCapture() } catch (_: Exception) {}
+        activeCapturer?.dispose()
         videoTrack?.setEnabled(false)
         videoTrack?.dispose()
         videoTrack = null

@@ -1,0 +1,14 @@
+{
+  "name": "relayview",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/web", "apps/server"],
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev --workspace @relayview/server\" \"npm:dev --workspace @relayview/web\"",
+    "build": "npm run build --workspace @relayview/web",
+    "start": "npm run start --workspace @relayview/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var phoneApproved = false
     @State private var socketAuthenticated = false
     @State private var phoneApprovalSent = false
+    @State private var mediaSession: RelayViewMediaSession?
+    @State private var broadcastPrepared = false
 
     private func requestPairing() async {
         guard let base = URL(string: serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))),
@@ -36,6 +38,12 @@ struct ContentView: View {
                 throw NSError(domain: "RelayView", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: result["error"] as? String ?? "Pairing failed."])
             }
             deviceToken = token
+            let defaults = UserDefaults(suiteName: "group.com.relayview.mobile")
+            defaults?.set(token, forKey: "deviceToken")
+            defaults?.set(serverURL, forKey: "backendHTTPS")
+            mediaSession = RelayViewMediaSession(socketProvider: { socket }) { message in
+                DispatchQueue.main.async { pairingStatus = message }
+            }
             let wsString = serverURL.replacingOccurrences(of: "https://", with: "wss://").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             guard let wsURL = URL(string: wsString) else { throw URLError(.badURL) }
             let task = URLSession.shared.webSocketTask(with: wsURL)
@@ -73,12 +81,18 @@ struct ContentView: View {
                     case "pairing-approved":
                         phoneApproved = true
                         phoneApprovalSent = true
-                        pairingStatus = "Device paired. Screen broadcast can now be requested."
+                        pairingStatus = "Device paired. Choose screen or camera sharing on this iPhone."
+                    case "offer", "ice-candidate":
+                        mediaSession?.handleSignal(payload)
                     case "session-revoked", "session-expired", "session-ended":
                         phoneApproved = false
                         phoneApprovalSent = false
                         socketAuthenticated = false
                         paired = false
+                        broadcastPrepared = false
+                        mediaSession?.stop()
+                        mediaSession = nil
+                        UserDefaults(suiteName: "group.com.relayview.mobile")?.removeObject(forKey: "deviceToken")
                         pairingStatus = "Session ended. Pair again to reconnect."
                     case "error": pairingStatus = payload["message"] as? String ?? "Signalling error."
                     default: break

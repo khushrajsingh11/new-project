@@ -39,6 +39,9 @@ final class RelayViewMediaSession: NSObject {
         }
 
         stopCameraCapture()
+        // A previous file-only peer has no video m-line. Reset it so the
+        // dashboard can negotiate a fresh camera track when requested.
+        resetPeer()
         let source = factory.videoSource()
         let capturer = RTCCameraVideoCapturer(delegate: source)
         let fps = min(24, format.videoSupportedFrameRateRanges.map { Int($0.maxFrameRate) }.max() ?? 24)
@@ -183,6 +186,15 @@ final class RelayViewMediaSession: NSObject {
         guard channel.sendData(RTCDataBuffer(data: data, isBinary: false)) else {
             throw NSError(domain: "RelayView", code: 15, userInfo: [NSLocalizedDescriptionKey: "Could not send file metadata."])
         }
+    }
+
+    private func resetPeer() {
+        fileChannel?.delegate = nil
+        fileChannel?.close()
+        fileChannel = nil
+        peer?.close()
+        peer = nil
+        pendingRemoteCandidates.removeAll()
     }
 
     private func stopCameraCapture() {

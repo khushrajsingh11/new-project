@@ -14,6 +14,7 @@ final class BroadcastSampleHandler: RPBroadcastSampleHandler {
     private var videoSource: RTCVideoSource?
     private var videoTrack: RTCVideoTrack?
     private var fileChannel: RTCDataChannel?
+    private var pendingRemoteCandidates: [RTCIceCandidate] = []
     private var isConnected = false
 
     override func broadcastStarted(withSetupInfo setupInfo: [String : NSObject]?) {
@@ -109,6 +110,8 @@ final class BroadcastSampleHandler: RPBroadcastSampleHandler {
             let remote = RTCSessionDescription(type: .offer, sdp: sdp)
             connection.setRemoteDescription(remote) { [weak self, weak connection] error in
                 guard let self, let connection, error == nil else { return }
+                self.pendingRemoteCandidates.forEach { connection.add($0) }
+                self.pendingRemoteCandidates.removeAll()
                 connection.answer(for: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)) { answer, answerError in
                     guard let answer, answerError == nil else { return }
                     connection.setLocalDescription(answer) { localError in
@@ -125,7 +128,12 @@ final class BroadcastSampleHandler: RPBroadcastSampleHandler {
                   let sdp = candidate["candidate"] as? String else { return }
             let mid = candidate["sdpMid"] as? String
             let line = Int32((candidate["sdpMLineIndex"] as? NSNumber)?.intValue ?? 0)
-            peer?.add(RTCIceCandidate(sdp: sdp, sdpMLineIndex: line, sdpMid: mid))
+            let ice = RTCIceCandidate(sdp: sdp, sdpMLineIndex: line, sdpMid: mid)
+            if let peer, peer.remoteDescription != nil {
+                peer.add(ice)
+            } else {
+                pendingRemoteCandidates.append(ice)
+            }
         case "session-revoked", "session-expired", "session-ended":
             finishBroadcastWithError(NSError(domain: "RelayView", code: 102, userInfo: [
                 NSLocalizedDescriptionKey: "The RelayView session has ended."
@@ -169,6 +177,7 @@ final class BroadcastSampleHandler: RPBroadcastSampleHandler {
     private func stopMedia() {
         peer?.close()
         peer = nil
+        pendingRemoteCandidates.removeAll()
         fileChannel?.close()
         fileChannel = nil
         videoTrack?.isEnabled = false

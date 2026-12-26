@@ -55,13 +55,14 @@ test('pairing requires both approvals before WebRTC signalling and supports revo
   dashboard.send(JSON.stringify({ type: 'authenticate', token: created.dashboardToken }));
   assert.equal((await dashboardAuth).role, 'dashboard');
 
+  const pairingRequestPromise = nextMessage(dashboard, (m) => m.type === 'pairing-request');
   const joinedResponse = await fetch(base + '/api/pairings/' + created.code + '/join', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'Test phone', platform: 'Android' }),
   });
   assert.equal(joinedResponse.status, 201);
   const joined = await joinedResponse.json();
-  const pairingRequest = await nextMessage(dashboard, (m) => m.type === 'pairing-request');
+  const pairingRequest = await pairingRequestPromise;
   assert.equal(pairingRequest.device.name, 'Test phone');
 
   const device = new WebSocket('ws://127.0.0.1:' + port);
@@ -74,14 +75,16 @@ test('pairing requires both approvals before WebRTC signalling and supports revo
   device.send(JSON.stringify({ type: 'confirm-device' }));
   await deviceConfirmed;
 
+  const deviceApprovedPromise = nextMessage(device, (m) => m.type === 'pairing-approved');
+  const dashboardApprovedPromise = nextMessage(dashboard, (m) => m.type === 'device-approved');
   const approvedResponse = await fetch(base + '/api/pairings/approve', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + created.dashboardToken },
     body: JSON.stringify({ deviceId: joined.device.id }),
   });
   assert.equal(approvedResponse.status, 200);
   assert.equal((await approvedResponse.json()).status, 'active');
-  assert.equal((await nextMessage(device, (m) => m.type === 'pairing-approved')).type, 'pairing-approved');
-  assert.equal((await nextMessage(dashboard, (m) => m.type === 'device-approved')).type, 'device-approved');
+  assert.equal((await deviceApprovedPromise).type, 'pairing-approved');
+  assert.equal((await dashboardApprovedPromise).type, 'device-approved');
 
   const forwarded = nextMessage(device, (m) => m.type === 'offer');
   dashboard.send(JSON.stringify({ type: 'offer', offer: { type: 'offer', sdp: 'test-sdp' } }));

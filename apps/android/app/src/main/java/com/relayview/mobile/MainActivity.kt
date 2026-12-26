@@ -120,8 +120,11 @@ class MainActivity : ComponentActivity() {
                             for (uri in uris) {
                                 val details = withContext(Dispatchers.IO) { readFileDetails(uri) }
                                 fileStatus = "Sending ${details.first} (${completed + 1}/${uris.size})…"
-                                mediaSession?.sendFile(uri, details.first, details.second, details.third)
-                                    ?: error("Connect the phone for file transfer from the laptop first.")
+                                mediaSession?.sendFile(uri, details.first, details.second, details.third) { sent, total ->
+                                    runOnUiThread {
+                                        fileStatus = "Sending ${details.first} · ${(sent * 100 / total).toInt()}%"
+                                    }
+                                } ?: error("Connect the phone for file transfer from the laptop first.")
                                 completed++
                                 fileStatus = "Sent ${completed}/${uris.size} files."
                             }
@@ -312,7 +315,7 @@ class MainActivity : ComponentActivity() {
                         HorizontalDivider(color = Color(0xFF263342))
                         Text("SEND A FILE", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FC5ED))
                         Text(
-                            "Choose a document or photo explicitly. First click Connect phone for file transfer on the laptop dashboard. The file is sent peer-to-peer. Limit: 100 MB per file.",
+                            "Choose multiple files or a folder. First click Connect phone for file transfer on the laptop dashboard. Selected files are sent peer-to-peer, one at a time. Limit: 100 MB per file and 500 files per folder selection.",
                             color = Color(0xFF91A3B5)
                         )
                         OutlinedButton(

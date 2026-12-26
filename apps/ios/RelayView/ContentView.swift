@@ -8,6 +8,70 @@ struct ContentView: View {
     @State private var paired = false
     @State private var cameraGranted = false
     @State private var selectedFileName: String?
+    @State private var serverURL = "https://YOUR-SERVER-HOST"
+    @State private var pairingStatus = "Enter the deployed backend address and pairing code."
+    @State private var deviceToken: String?
+    @State private var socket: URLSessionWebSocketTask?
+    @State private var phoneApproved = false
+
+    private func requestPairing() async {
+        guard let base = URL(string: serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) else {
+            pairingStatus = "Enter a valid HTTPS backend address."
+            return
+        }
+        do {
+            var request = URLRequest(url: base.appendingPathComponent("api/pairings/\(pairingCode)/join"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["name": UIDevice.current.name, "platform": "iOS"])
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            guard (200..<300).contains(http.statusCode), let token = result["deviceToken"] as? String else {
+                throw NSError(domain: "RelayView", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: result["error"] as? String ?? "Pairing failed."])
+            }
+            deviceToken = token
+            let wsString = serverURL.replacingOccurrences(of: "https://", with: "wss://").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard let wsURL = URL(string: wsString) else { throw URLError(.badURL) }
+            let task = URLSession.shared.webSocketTask(with: wsURL)
+            socket = task
+            task.resume()
+            let auth = try JSONSerialization.data(withJSONObject: ["type": "authenticate", "token": token])
+            try await task.send(.data(auth))
+            paired = true
+            pairingStatus = "Pairing request sent. Confirm it on the dashboard, then approve on this iPhone."
+            Task { await receiveMessages(task) }
+        } catch {
+            pairingStatus = error.localizedDescription
+        }
+    }
+
+    private func receiveMessages(_ task: URLSessionWebSocketTask) async {
+        while task.state == .running {
+            do {
+                let message = try await task.receive()
+                let data: Data
+                switch message {
+                case .data(let value): data = value
+                case .string(let value): data = Data(value.utf8)
+                @unknown default: continue
+                }
+                let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                await MainActor.run {
+                    switch payload["type"] as? String {
+                    case "authenticated": pairingStatus = "Connected securely. Approve this iPhone to complete pairing."
+                    case "pairing-approved": phoneApproved = true; pairingStatus = "Device paired. Screen broadcast can now be requested."
+                    case "session-revoked", "session-expired", "session-ended": phoneApproved = false; paired = false; pairingStatus = "Session ended. Pair again to reconnect."
+                    case "error": pairingStatus = payload["message"] as? String ?? "Signalling error."
+                    default: break
+                    }
+                }
+            } catch {
+                await MainActor.run { pairingStatus = "Signalling connection closed: \(error.localizedDescription)" }
+                break
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -24,21 +88,33 @@ struct ContentView: View {
                         Label("PAIR DEVICE", systemImage: "link")
                             .font(.caption.bold())
                             .foregroundStyle(.cyan)
+                        TextField("Backend HTTPS address", text: $serverURL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(14)
+                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                         TextField("ABCD-1234", text: $pairingCode)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .padding(14)
                             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-                        Button("Continue pairing") {
-                            paired = pairingCode.range(of: "^[A-Z0-9]{4}-[A-Z0-9]{4}$", options: .regularExpression) != nil
+                        Button("Request pairing") {
+                            Task { await requestPairing() }
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(pairingCode.count != 9)
-                        if paired {
-                            Text("Code accepted locally. Network pairing and laptop approval are the next integration step.")
-                                .font(.footnote)
-                                .foregroundStyle(.green)
+                        .disabled(paired || pairingCode.count != 9 || !serverURL.hasPrefix("https://"))
+                        if paired && !phoneApproved {
+                            Button("Approve this iPhone") {
+                                let message = URLSessionWebSocketTask.Message.string("{\\"type\\":\\"confirm-device\\"}")
+                                socket?.send(message) { error in
+                                    DispatchQueue.main.async {
+                                        pairingStatus = error == nil ? "Phone approval sent. Waiting for dashboard approval." : "Could not send phone approval."
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
                         }
+                        Text(pairingStatus).font(.footnote).foregroundStyle(.secondary)
                     }
                     .padding(18)
                     .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))

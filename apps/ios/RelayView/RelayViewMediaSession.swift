@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import WebRTC
+import UniformTypeIdentifiers
 
 /// Camera capture and phone-to-dashboard file delivery for the iOS app target.
 /// Screen capture runs in the ReplayKit extension because it owns the broadcast frames.

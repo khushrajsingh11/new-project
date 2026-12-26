@@ -26,6 +26,7 @@ export default function App() {
   const ws = useRef(null);
   const videoRef = useRef(null);
   const pcRef = useRef(null);
+  const pendingIceCandidatesRef = useRef([]);
   const dashboardTokenRef = useRef(null);
 
   useEffect(() => {
@@ -71,9 +72,21 @@ export default function App() {
         socket.send(JSON.stringify({ type: 'answer', answer }));
       }
       if (msg.type === 'answer' && pcRef.current && msg.answer) {
-        try { await pcRef.current.setRemoteDescription(msg.answer); } catch (error) { setNotice('Could not apply the phone media answer: ' + error.message); }
+        try {
+          await pcRef.current.setRemoteDescription(msg.answer);
+          const queued = pendingIceCandidatesRef.current.splice(0);
+          for (const candidate of queued) {
+            try { await pcRef.current.addIceCandidate(candidate); } catch (error) { setNotice('Could not add a queued media route: ' + error.message); }
+          }
+        } catch (error) { setNotice('Could not apply the phone media answer: ' + error.message); }
       }
-      if (msg.type === 'ice-candidate' && pcRef.current && msg.candidate) { try { await pcRef.current.addIceCandidate(msg.candidate); } catch {} }
+      if (msg.type === 'ice-candidate' && pcRef.current && msg.candidate) {
+        if (pcRef.current.remoteDescription) {
+          try { await pcRef.current.addIceCandidate(msg.candidate); } catch (error) { setNotice('Could not add a media route: ' + error.message); }
+        } else {
+          pendingIceCandidatesRef.current.push(msg.candidate);
+        }
+      }
       if (['session-ended', 'session-expired', 'session-revoked'].includes(msg.type)) {
         setOnline([]); setSessionActive(false); setPendingDevice(null); setShareState('idle'); setPairing(false);
         pcRef.current?.close(); pcRef.current = null;
@@ -133,6 +146,7 @@ export default function App() {
       return;
     }
     pcRef.current?.close();
+    pendingIceCandidatesRef.current = [];
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
     });

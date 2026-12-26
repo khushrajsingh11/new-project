@@ -10,14 +10,17 @@ struct ContentView: View {
     @State private var paired = false
     @State private var cameraGranted = false
     @State private var selectedFileName: String?
-    @State private var serverURL = "https://YOUR-SERVER-HOST"
+    @State private var serverURL = "https://relayview-core-production.up.railway.app"
     @State private var pairingStatus = "Enter the deployed backend address and pairing code."
     @State private var deviceToken: String?
     @State private var socket: URLSessionWebSocketTask?
     @State private var phoneApproved = false
+    @State private var socketAuthenticated = false
+    @State private var phoneApprovalSent = false
 
     private func requestPairing() async {
-        guard let base = URL(string: serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) else {
+        guard let base = URL(string: serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))),
+              base.scheme == "https", base.host != nil else {
             pairingStatus = "Enter a valid HTTPS backend address."
             return
         }
@@ -61,9 +64,22 @@ struct ContentView: View {
                 let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
                 await MainActor.run {
                     switch payload["type"] as? String {
-                    case "authenticated": pairingStatus = "Connected securely. Approve this iPhone to complete pairing."
-                    case "pairing-approved": phoneApproved = true; pairingStatus = "Device paired. Screen broadcast can now be requested."
-                    case "session-revoked", "session-expired", "session-ended": phoneApproved = false; paired = false; pairingStatus = "Session ended. Pair again to reconnect."
+                    case "authenticated":
+                        socketAuthenticated = true
+                        pairingStatus = "Connected securely. Approve this iPhone to complete pairing."
+                    case "device-confirmed":
+                        phoneApprovalSent = true
+                        if !phoneApproved { pairingStatus = "Phone approval received. Waiting for dashboard approval." }
+                    case "pairing-approved":
+                        phoneApproved = true
+                        phoneApprovalSent = true
+                        pairingStatus = "Device paired. Screen broadcast can now be requested."
+                    case "session-revoked", "session-expired", "session-ended":
+                        phoneApproved = false
+                        phoneApprovalSent = false
+                        socketAuthenticated = false
+                        paired = false
+                        pairingStatus = "Session ended. Pair again to reconnect."
                     case "error": pairingStatus = payload["message"] as? String ?? "Signalling error."
                     default: break
                     }
@@ -107,14 +123,19 @@ struct ContentView: View {
                         .disabled(paired || pairingCode.count != 9 || !serverURL.hasPrefix("https://"))
                         if paired && !phoneApproved {
                             Button("Approve this iPhone") {
-                                let message = URLSessionWebSocketTask.Message.string("{\\"type\\":\\"confirm-device\\"}")
-                                socket?.send(message) { error in
-                                    DispatchQueue.main.async {
-                                        pairingStatus = error == nil ? "Phone approval sent. Waiting for dashboard approval." : "Could not send phone approval."
+                                Task {
+                                    do {
+                                        let payload = try JSONSerialization.data(withJSONObject: ["type": "confirm-device"])
+                                        try await socket?.send(.data(payload))
+                                        phoneApprovalSent = true
+                                        pairingStatus = "Phone approval sent. Waiting for dashboard approval."
+                                    } catch {
+                                        pairingStatus = "Could not send phone approval: " + error.localizedDescription
                                     }
                                 }
                             }
                             .buttonStyle(.bordered)
+                            .disabled(!socketAuthenticated || phoneApprovalSent)
                         }
                         Text(pairingStatus).font(.footnote).foregroundStyle(.secondary)
                     }

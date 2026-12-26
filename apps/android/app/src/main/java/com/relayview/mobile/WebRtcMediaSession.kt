@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.WebSocket
 import org.json.JSONObject
 import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
@@ -78,10 +79,33 @@ class WebRtcMediaSession(
         val deviceName = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
             ?: enumerator.deviceNames.firstOrNull()
             ?: error("No supported camera was found.")
-        val cameraCapturer = enumerator.createCapturer(deviceName, null)
-            ?: error("Could not open the selected camera.")
-        startCapturer(cameraCapturer, isScreencast = false)
-        onStatus("Camera preview source is ready. Now click Request screen in the laptop dashboard.")
+        onStatus("Opening ${if (enumerator.isFrontFacing(deviceName)) "front" else "rear"} camera…")
+        val cameraCapturer = enumerator.createCapturer(deviceName, object : CameraVideoCapturer.CameraEventsHandler {
+            override fun onCameraError(errorDescription: String) {
+                onStatus("Camera error: $errorDescription")
+            }
+            override fun onCameraDisconnected() {
+                onStatus("Camera disconnected. Check whether another app is using it.")
+            }
+            override fun onCameraFreezed(errorDescription: String) {
+                onStatus("Camera preview froze: $errorDescription")
+            }
+            override fun onCameraOpening(cameraName: String) {
+                onStatus("Opening camera: $cameraName")
+            }
+            override fun onFirstFrameAvailable() {
+                onStatus("Camera is capturing. Request the camera stream from your laptop.")
+            }
+            override fun onCameraClosed() {
+                onStatus("Camera capture closed.")
+            }
+        }) ?: error("Could not open the selected camera.")
+        try {
+            startCapturer(cameraCapturer, isScreencast = false)
+        } catch (error: Exception) {
+            cameraCapturer.dispose()
+            throw error
+        }
     }
 
     private fun startCapturer(nextCapturer: VideoCapturer, isScreencast: Boolean) {
@@ -89,8 +113,15 @@ class WebRtcMediaSession(
         stopVideoSource()
         val source = factory.createVideoSource(isScreencast)
         val textureHelper = SurfaceTextureHelper.create("RelayViewCapture", eglBase.eglBaseContext)
-        nextCapturer.initialize(textureHelper, appContext, source.capturerObserver)
-        nextCapturer.startCapture(1280, 720, 20)
+        try {
+            nextCapturer.initialize(textureHelper, appContext, source.capturerObserver)
+            nextCapturer.startCapture(1280, 720, 20)
+        } catch (error: Exception) {
+            try { nextCapturer.dispose() } catch (_: Exception) {}
+            try { source.dispose() } catch (_: Exception) {}
+            try { textureHelper.dispose() } catch (_: Exception) {}
+            throw IllegalStateException("Could not start the camera or screen capture: ${error.message ?: "unknown capture error"}", error)
+        }
         val track = factory.createVideoTrack("relayview-video", source)
         track.setEnabled(true)
 
@@ -305,7 +336,14 @@ class WebRtcMediaSession(
 
     override fun onSignalingChange(state: PeerConnection.SignalingState) {}
     override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
-        if (state == PeerConnection.IceConnectionState.FAILED) onStatus("WebRTC connection failed. Check network connectivity.")
+        when (state) {
+            PeerConnection.IceConnectionState.CHECKING -> onStatus("Finding a secure route to the laptop…")
+            PeerConnection.IceConnectionState.CONNECTED,
+            PeerConnection.IceConnectionState.COMPLETED -> onStatus("Secure media route established.")
+            PeerConnection.IceConnectionState.DISCONNECTED -> onStatus("Media route disconnected. Trying to recover…")
+            PeerConnection.IceConnectionState.FAILED -> onStatus("WebRTC could not find a route. This network may require a TURN relay; try another network.")
+            else -> Unit
+        }
     }
     override fun onIceConnectionReceivingChange(receiving: Boolean) {}
     override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {}

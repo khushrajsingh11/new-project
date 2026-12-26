@@ -1,15 +1,32 @@
 # RelayView iOS companion
 
-This folder contains the SwiftUI app and ReplayKit broadcast-extension source. Open a new iOS App project in Xcode (SwiftUI lifecycle, iOS 16+) and add the files to the app target. Then add a **Broadcast Upload Extension** target and add `BroadcastSampleHandler.swift` to that extension target.
+This directory contains a real Xcode project for the SwiftUI phone app and its ReplayKit Broadcast Upload Extension.
 
-## Required Xcode setup
+## Open and run
 
-1. App target bundle ID: `com.relayview.mobile`.
-2. Extension bundle ID: `com.relayview.mobile.BroadcastUpload`.
-3. Add the App Group capability to both targets and use the same group identifier, e.g. `group.com.relayview.mobile`.
-4. Add the Broadcast Upload Extension to the app's Embed App Extensions build phase.
-5. Add camera usage text to the app Info.plist: `NSCameraUsageDescription`.
-6. Add `ReplayKit` and `AVFoundation` frameworks (system frameworks).
-7. Test on a physical iPhone. Screen broadcast is initiated through Apple's system broadcast picker; simulator behaviour is limited.
+1. On a Mac with Xcode 16 or later, open `RelayView.xcodeproj`.
+2. Select the `RelayView` scheme and an iPhone simulator or a physical iPhone.
+3. For a physical iPhone, select your Apple development Team under Signing & Capabilities for both the `RelayView` and `RelayViewBroadcastUpload` targets. Keep bundle identifiers unique to your Apple account if required.
+4. Build and run the app.
+5. On the laptop dashboard, create a pairing session. Enter its code into the iPhone app.
+6. Approve on both the dashboard and iPhone.
 
-The iOS app cannot read arbitrary app data or inject taps into other apps. Files must be selected with the document/photo pickers. The broadcast extension must be selected and started by the user.
+The app's default backend is `https://relayview-core-production.up.railway.app`.
+
+## ReplayKit extension
+
+The project includes the `RelayViewBroadcastUpload` target with the required Broadcast Upload Extension point and `BroadcastSampleHandler`. The system broadcast picker appears after the two-sided pairing approval.
+
+## Build from the command line
+
+Simulator build (no Apple signing credentials required):
+
+```bash
+xcodebuild -project RelayView.xcodeproj -scheme RelayView -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+```
+
+A physical-device install or distributable IPA needs signing with an Apple development/distribution certificate and provisioning profile. GitHub Actions can compile the simulator app but cannot sign an iPhone release without your signing assets.
+
+## Current capabilities and limits
+
+Pairing, authenticated WebSocket signalling, two-sided approval and session revocation are implemented. The ReplayKit extension is a consent-based source scaffold, but it does not yet encode or transmit captured frames over WebRTC. Camera streaming and file transfer are also not implemented. No screen content is captured or transmitted by this build.

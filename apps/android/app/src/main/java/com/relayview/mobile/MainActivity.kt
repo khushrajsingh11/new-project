@@ -111,21 +111,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    if (granted) {
-                        try {
-                            mediaSession?.startCameraCapture()
-                            mediaReady = true
-                            mediaMode = "camera"
-                            status = "Camera source is ready. Click Request screen / camera on the laptop."
-                        } catch (error: Exception) {
-                            status = "Could not start camera: " + (error.message ?: "unknown error")
-                        }
-                    } else {
-                        status = "Camera permission was not granted."
-                    }
-                }
-
                 val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                     if (uri != null) {
                         scope.launch {

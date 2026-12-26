@@ -134,6 +134,10 @@ final class BroadcastSampleHandler: RPBroadcastSampleHandler {
             } else {
                 pendingRemoteCandidates.append(ice)
             }
+        case "stop-media":
+            finishBroadcastWithError(NSError(domain: "RelayView", code: 105, userInfo: [
+                NSLocalizedDescriptionKey: "Screen sharing was stopped from your RelayView dashboard."
+            ]))
         case "session-revoked", "session-expired", "session-ended":
             finishBroadcastWithError(NSError(domain: "RelayView", code: 102, userInfo: [
                 NSLocalizedDescriptionKey: "The RelayView session has ended."

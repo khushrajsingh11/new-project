@@ -50,7 +50,7 @@ export default function App() {
       if (msg.type === 'authenticated') {
         setConnected(true); setSessionActive(msg.status === 'active');
         if (msg.device) setOnline([{ id: msg.device.id, name: msg.device.name, platform: msg.device.platform, status: msg.status }]);
-        setNotice('Dashboard authenticated. Waiting for your phone to request pairing.');
+        setNotice(msg.status === 'active' ? 'Secure session reconnected.' : 'Dashboard authenticated. Waiting for your phone to request pairing.');
       }
       if (msg.type === 'pairing-request') {
         setPendingDevice(msg.device);
@@ -69,12 +69,17 @@ export default function App() {
       }
       if (msg.type === 'ice-candidate' && pcRef.current && msg.candidate) { try { await pcRef.current.addIceCandidate(msg.candidate); } catch {} }
       if (['session-ended', 'session-expired', 'session-revoked'].includes(msg.type)) {
-        setOnline([]); setSessionActive(false); setPendingDevice(null); setShareState('idle');
-        if (videoRef.current) videoRef.current.srcObject = null; setNotice('The secure session has ended.');
+        setOnline([]); setSessionActive(false); setPendingDevice(null); setShareState('idle'); setPairing(false);
+        if (videoRef.current) videoRef.current.srcObject = null; setNotice('The secure session has ended. Create a new pairing code to reconnect.');
       }
       if (msg.type === 'error') setNotice(msg.message || 'Connection error.');
     };
-    socket.onclose = () => { setConnected(false); setSessionActive(false); };
+    socket.onclose = () => {
+      if (ws.current === socket) {
+        setConnected(false);
+        setSessionActive(false);
+      }
+    };
     socket.onerror = () => setNotice('Cannot reach the signalling server. Check VITE_SIGNAL_URL and backend availability.');
   };
 
@@ -86,6 +91,7 @@ export default function App() {
       const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Could not create pairing session.');
       setCode(data.code); dashboardTokenRef.current = data.dashboardToken; ws.current?.close();
       connectToServer(data.dashboardToken);
+      setPairing(false);
       setNotice('Pairing code created. It expires in five minutes.');
     } catch (error) { setPairing(false); setNotice(error.message || 'Could not reach the pairing API.'); }
   };

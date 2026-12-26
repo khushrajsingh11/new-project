@@ -192,7 +192,8 @@ wss.on('connection', (socket) => {
       const tokenHash = hash(message.token);
       session = [...sessions.values()].find((item) =>
         safeEqual(item.dashboardTokenHash || '', tokenHash) || safeEqual(item.deviceTokenHash || '', tokenHash));
-      if (!session || session.pairingExpiresAt <= Date.now() || session.status === 'revoked') {
+      const authDeadline = session?.status === 'active' ? session.expiresAt : session?.pairingExpiresAt;
+      if (!session || authDeadline <= Date.now() || session.status === 'revoked') {
         socket.close(4003, 'Invalid or expired token');
         return;
       }

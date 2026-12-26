@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
                         HorizontalDivider(color = Color(0xFF263342))
                         Text("SEND A FILE", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8FC5ED))
                         Text(
-                            "Choose a document or photo explicitly. The file is sent peer-to-peer after a media connection is established. Limit: 100 MB per file.",
+                            "Choose a document or photo explicitly. First click Connect phone for file transfer on the laptop dashboard. The file is sent peer-to-peer. Limit: 100 MB per file.",
                             color = Color(0xFF91A3B5)
                         )
                         OutlinedButton(

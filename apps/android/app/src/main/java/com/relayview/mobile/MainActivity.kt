@@ -198,6 +198,13 @@ class MainActivity : ComponentActivity() {
                                                             status = "Device paired. Choose screen or camera sharing on this phone."
                                                         }
                                                         "offer", "answer", "ice-candidate" -> mediaSession?.handleSignal(message)
+                                                        "stop-media" -> {
+                                                            mediaSession?.stopSharing()
+                                                            stopService(Intent(this@MainActivity, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                                                            mediaReady = false
+                                                            mediaMode = "none"
+                                                            status = "The dashboard stopped media sharing on this phone."
+                                                        }
                                                         "session-revoked", "session-expired", "session-ended" -> handleSessionEnded()
                                                         "error" -> status = message.optString("message", "Signalling error")
                                                     }
